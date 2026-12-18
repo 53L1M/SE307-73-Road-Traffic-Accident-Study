@@ -5,7 +5,7 @@
 
 | Name | Student no. | GitHub username |
 |---|---|---|
-| Can TUNÇ | 230201065 | @53L1M |
+| --> Can TUNÇ <-- | 230201065 | @53L1M |
 
 Work in progress.
 
