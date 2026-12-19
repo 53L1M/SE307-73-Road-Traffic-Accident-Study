@@ -1,0 +1,130 @@
+"""The harmonised schema every record-level country is cleaned into, plus helpers to finish, check and report on a cleaned table."""
+
+import pandas as pd
+
+from accidents import config
+
+# Output columns, in this exact order
+COLUMNS = [
+    "country", "accident_id", "datetime",
+    "year", "month", "weekday", "hour", "is_daytime",
+    "weather", "light", "road_surface", "speed_limit", "urban_rural",
+    "severity", "us_traffic_impact", "lat", "lon",
+]
+
+# Allowed values of each category column, in display order
+CATEGORIES = {
+    "weather": ["clear", "rain", "snow", "fog", "wind", "other", "unknown"],
+    "light": ["daylight", "twilight", "dark_lit", "dark_unlit", "dark_unknown", "unknown"],
+    "road_surface": ["dry", "wet", "snow_ice", "other", "unknown"],
+    "urban_rural": ["urban", "rural", "unknown"],
+    "severity": ["fatal", "serious", "slight"],
+}
+
+# Light condition -> day / twilight / night (None means we can't tell)
+LIGHT_TO_DAYTIME = {
+    "daylight": "day",
+    "twilight": "twilight",
+    "dark_lit": "night",
+    "dark_unlit": "night",
+    "dark_unknown": "night",
+    "unknown": None,
+}
+
+INT_COLUMNS = ["year", "month", "weekday", "hour", "us_traffic_impact"]
+
+
+def finalize(df, country):
+    """Turn a cleaner's output into exactly the harmonised schema for one country."""
+    out = df.copy()
+
+    # 1. Add any harmonised column the source doesn't have, as missing
+    for col in COLUMNS:
+        if col not in out.columns:
+            out[col] = pd.NA
+    out["country"] = country
+    out["accident_id"] = out["accident_id"].astype(str)
+
+    # 2. Time parts from the datetime; hour is missing when the source had no time
+    out["datetime"] = pd.to_datetime(out["datetime"])
+    out["year"] = out["datetime"].dt.year
+    out["month"] = out["datetime"].dt.month
+    out["weekday"] = out["datetime"].dt.weekday          # 0 = Monday
+    out["hour"] = out["datetime"].dt.hour
+    if "_time_known" in out.columns:
+        time_known = out["_time_known"].fillna(False).astype(bool)
+        out["hour"] = out["hour"].where(time_known)
+
+    # 3. Daylight -> True, dark -> False, twilight or unknown -> missing
+    daytime = out["light"].astype("object").map(LIGHT_TO_DAYTIME)
+    out["is_daytime"] = daytime.map({"day": True, "night": False}).astype("boolean")
+
+    # 4. Coordinates outside the country's bounding box become missing
+    lat = pd.to_numeric(out["lat"], errors="coerce")
+    lon = pd.to_numeric(out["lon"], errors="coerce")
+    if country in config.BBOX:
+        lat_min, lat_max, lon_min, lon_max = config.BBOX[country]
+        inside = lat.between(lat_min, lat_max) & lon.between(lon_min, lon_max)
+        lat = lat.where(inside)
+        lon = lon.where(inside)
+    out["lat"] = lat
+    out["lon"] = lon
+
+    # 5. One row per accident
+    out = out.drop_duplicates(subset="accident_id", keep="first")
+
+    # 6. Types: categories in a fixed order, nullable integers, float speed limit
+    for col, allowed in CATEGORIES.items():
+        bad = set(out[col].dropna().astype(str)) - set(allowed)
+        if bad:
+            raise ValueError(f"{country}: column '{col}' has unexpected values {sorted(bad)}")
+        out[col] = pd.Categorical(out[col], categories=allowed)
+    for col in INT_COLUMNS:
+        out[col] = pd.to_numeric(out[col], errors="coerce").astype("Int64")
+    out["speed_limit"] = pd.to_numeric(out["speed_limit"], errors="coerce").astype("float64")
+
+    # 7. Exactly the harmonised columns, in order
+    return out[COLUMNS].reset_index(drop=True)
+
+
+def validate(df):
+    """Return a list of problems with a harmonised table; an empty list means it is valid."""
+    problems = []
+    missing = [c for c in COLUMNS if c not in df.columns]
+    extra = [c for c in df.columns if c not in COLUMNS]
+    if missing:
+        problems.append(f"missing columns: {missing}")
+    if extra:
+        problems.append(f"extra columns: {extra}")
+
+    for col, allowed in CATEGORIES.items():
+        if col in df.columns:
+            bad = set(df[col].dropna().astype(str)) - set(allowed)
+            if bad:
+                problems.append(f"{col}: unexpected values {sorted(bad)}")
+
+    for col, low, high in [("hour", 0, 23), ("weekday", 0, 6)]:
+        if col in df.columns:
+            values = pd.to_numeric(df[col], errors="coerce").dropna()
+            if ((values < low) | (values > high)).any():
+                problems.append(f"{col}: values outside {low}-{high}")
+    return problems
+
+
+def new_report(rows_in):
+    """Start an empty cleaning report for a table of rows_in rows."""
+    return {"rows_in": rows_in, "dropped": {}, "rows_out": 0, "missing": {}}
+
+
+def format_report(report, country):
+    """Turn a cleaning report into readable text for the notebook."""
+    lines = [f"Cleaning report: {country}", f"  rows in:  {report['rows_in']:,}"]
+    for reason, count in report["dropped"].items():
+        lines.append(f"  dropped ({reason}): {count:,}")
+    lines.append(f"  rows out: {report['rows_out']:,}")
+    missing = {col: n for col, n in report["missing"].items() if n}
+    if missing:
+        lines.append("  missing values per column:")
+        for col, n in missing.items():
+            lines.append(f"    {col}: {n:,}")
+    return "\n".join(lines)
