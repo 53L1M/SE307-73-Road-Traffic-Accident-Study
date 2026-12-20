@@ -1,0 +1,6 @@
+collision_index,date,time,collision_severity,weather_conditions,light_conditions,road_surface_conditions,speed_limit,urban_or_rural_area,latitude,longitude
+2025TEST00001,25/12/2025,17:30,1,2,4,2,30,1,51.5074,-0.1278
+2025TEST00002,10/06/2025,,3,7,7,1,60,2,53.4808,-2.2426
+2025TEST00003,xx/12/2025,12:00,3,1,1,1,30,1,52.4862,-1.8904
+2025TEST00001,25/12/2025,17:30,1,2,4,2,30,1,51.5074,-0.1278
+2025TEST00005,01/03/2025,09:00,3,99,1,1,-1,1,-1,-1
