@@ -1,0 +1,5 @@
+ID,Source,Severity,Start_Time,Start_Lat,Start_Lng,City,Weather_Condition,Sunrise_Sunset
+A-1,Source2,3,2022-06-01 07:45:00.000000000,40.7128,-74.0060,New York,Light Rain / Windy,Day
+A-2,Source1,2,2022-12-24 22:10:00,34.0522,-118.2437,Los Angeles,Fair,Night
+A-3,Source1,2,2021-03-01 10:00:00,41.8781,-87.6298,Chicago,Cloudy,Day
+A-4,Source2,4,2022-02-14 13:05:00,29.7604,-95.3698,Houston,,Day
