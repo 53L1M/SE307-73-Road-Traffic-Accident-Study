@@ -1,0 +1,25 @@
+from pathlib import Path
+import pandas as pd
+from accidents import schema
+from accidents.sources.france import read_baac_csv, clean_france
+
+FIX = Path(__file__).parent / "fixtures"
+
+def _clean():
+    return clean_france(read_baac_csv(FIX / "fr_caracteristiques.csv"),
+                        read_baac_csv(FIX / "fr_lieux.csv"),
+                        read_baac_csv(FIX / "fr_usagers.csv"))
+
+def test_clean_france():
+    df, report = _clean()
+    assert schema.validate(df) == []
+    a, b, c = (df.set_index("accident_id").loc[k] for k in ["A", "B", "C"])
+    assert a.severity == "fatal" and b.severity == "serious" and pd.isna(c.severity)
+    assert (a.light, a.weather, a.road_surface, a.urban_rural) == ("dark_lit", "clear", "wet", "urban")
+    assert (a.hour, a.weekday) == (8, 0)              # 14 Jul 2025 is Monday
+    assert abs(a.lat - 48.8566) < 1e-6 and a.speed_limit == 50
+    assert pd.isna(b.hour) and c.hour == 23
+
+def test_no_person_columns():
+    df, _ = _clean()
+    assert not {"grav", "sexe", "an_nais"} & set(df.columns)
