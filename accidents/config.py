@@ -6,14 +6,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA_RAW = ROOT / "data" / "raw"
 DATA_PROCESSED = ROOT / "data" / "processed"
+DATA_UK = ROOT / "data" / "uk"
 DATA_USA = ROOT / "data" / "usa"
 DATA_TURKEY = ROOT / "data" / "turkey"
 IMAGES = ROOT / "images"
 
-# Randomness and years
+# Randomness
 SEED = 42
-COMMON_YEAR = 2025   # UK, France and Turkey
-USA_YEAR = 2022      # last full year in the US Accidents sample
+
+# Years
+YEARS = list(range(2019, 2026))       # UK, France, Turkey: 2019-2025 (2019 = pre-COVID baseline)
+USA_YEARS = list(range(2019, 2023))   # US sample ends March 2023, so 2019-2022
+LATEST_YEAR = 2025                    # default year for per-country views and the classifier
+COMPARISON_YEAR = 2022                # latest year all four countries share
+COVID_YEARS = [2020, 2021]            # shaded in trend charts
 
 # Country key -> ISO-3 code (used by the world map)
 COUNTRIES = {"UK": "GBR", "France": "FRA", "USA": "USA", "Turkey": "TUR"}
@@ -43,3 +49,8 @@ DISPLAY_NAMES = {
     "USA": "United States",
     "Turkey": "Türkiye",
 }
+
+
+def country_years(country):
+    """The years of data this project uses for a country."""
+    return USA_YEARS if country == "USA" else YEARS

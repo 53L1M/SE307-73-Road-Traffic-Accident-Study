@@ -20,6 +20,16 @@ def test_clean_france():
     assert abs(a.lat - 48.8566) < 1e-6 and a.speed_limit == 50
     assert pd.isna(b.hour) and c.hour == 23
 
+def test_two_years_with_different_formats():
+    y2025 = _clean()
+    y2019 = clean_france(read_baac_csv(FIX / "fr2019_caracteristiques.csv"),
+                         read_baac_csv(FIX / "fr_lieux.csv"),
+                         read_baac_csv(FIX / "fr_usagers.csv"))
+    df, report = schema.combine([y2019, y2025])
+    assert schema.validate(df) == [] and report["years"] == {2019: 2, 2025: 3}
+    first = df.set_index("accident_id").loc["201900000001"]
+    assert first.hour == 1 and first.weather == "unknown"
+
 def test_no_person_columns():
     df, _ = _clean()
     assert not {"grav", "sexe", "an_nais"} & set(df.columns)

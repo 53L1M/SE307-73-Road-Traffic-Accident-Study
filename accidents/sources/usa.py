@@ -3,7 +3,7 @@
 import pandas as pd
 
 from accidents import schema
-from accidents.config import USA_YEAR
+from accidents.config import USA_YEARS
 
 # Only these columns are read from the (large) Kaggle file
 USED_COLUMNS = ["ID", "Severity", "Start_Time", "Start_Lat", "Start_Lng",
@@ -38,8 +38,8 @@ def map_us_weather(text):
     return "other"
 
 
-def clean_usa(raw, year=USA_YEAR):
-    """Clean the US Accidents table for one year into the harmonised schema; returns (table, report).
+def clean_usa(raw, years=USA_YEARS):
+    """Clean the US Accidents table for the given years into the harmonised schema; returns (table, report).
 
     'Severity' (1-4) is impact on traffic, not injury, so it goes to 'us_traffic_impact' and 'severity' stays empty.
     """
@@ -48,7 +48,7 @@ def clean_usa(raw, year=USA_YEAR):
     # Drop rows whose start time can't be read, then rows from other years
     start = pd.to_datetime(raw["Start_Time"], format="mixed", errors="coerce")
     report["dropped"]["no date"] = int(start.isna().sum())
-    in_year = start.dt.year == year
+    in_year = start.dt.year.isin(years)
     report["dropped"]["other year"] = int((start.notna() & ~in_year).sum())
     raw = raw[in_year]
     start = start[in_year]

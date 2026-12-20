@@ -30,6 +30,19 @@ def test_validate_flags_bad_category():
     bad.loc[0, "weather"] = "sunny"
     assert any("weather" in p for p in schema.validate(bad))
 
+def test_combine_years():
+    a = schema.finalize(_raw(), "UK")
+    b = schema.finalize(_raw().assign(
+        accident_id=["c", "c", "d"],
+        datetime=pd.to_datetime(["2019-05-01 10:00"] * 3)), "UK")
+    ra, rb = schema.new_report(3), schema.new_report(3)
+    ra.update(rows_out=2, dropped={"no date": 1}); rb.update(rows_out=2, dropped={"no date": 0})
+    df, report = schema.combine([(a, ra), (b, rb)])
+    assert schema.validate(df) == [] and len(df) == 4
+    assert str(df.weather.dtype) == "category" and str(df.hour.dtype) == "Int64"
+    assert report["rows_in"] == 6 and report["dropped"]["no date"] == 1
+    assert report["years"] == {2019: 2, 2025: 2}
+
 def test_format_report_mentions_counts():
     r = schema.new_report(10)
     r["dropped"]["no date"] = 2

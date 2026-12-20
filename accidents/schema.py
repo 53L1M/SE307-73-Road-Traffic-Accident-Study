@@ -111,6 +111,37 @@ def validate(df):
     return problems
 
 
+def combine(parts):
+    """Join several cleaned years of one country (a list of (table, report) pairs) and add up their reports."""
+    frames = [df for df, _ in parts]
+    if frames:
+        df = pd.concat(frames, ignore_index=True)
+    else:
+        df = pd.DataFrame(columns=COLUMNS)
+    rows_before = len(df)
+    df = df.drop_duplicates(subset="accident_id", keep="first").reset_index(drop=True)
+
+    # Make sure the types are the same as finalize() gives, whatever the parts were
+    for col, allowed in CATEGORIES.items():
+        df[col] = pd.Categorical(df[col], categories=allowed)
+    for col in INT_COLUMNS:
+        df[col] = pd.to_numeric(df[col], errors="coerce").astype("Int64")
+
+    # Add up the reports
+    report = new_report(0)
+    for _, part_report in parts:
+        report["rows_in"] += part_report["rows_in"]
+        for reason, count in part_report["dropped"].items():
+            report["dropped"][reason] = report["dropped"].get(reason, 0) + count
+    if rows_before > len(df):
+        duplicates = rows_before - len(df)
+        report["dropped"]["duplicate id"] = report["dropped"].get("duplicate id", 0) + duplicates
+    report["rows_out"] = len(df)
+    report["missing"] = df.isna().sum().to_dict()
+    report["years"] = {int(year): int(count) for year, count in df["year"].value_counts().sort_index().items()}
+    return df, report
+
+
 def new_report(rows_in):
     """Start an empty cleaning report for a table of rows_in rows."""
     return {"rows_in": rows_in, "dropped": {}, "rows_out": 0, "missing": {}}
@@ -122,6 +153,9 @@ def format_report(report, country):
     for reason, count in report["dropped"].items():
         lines.append(f"  dropped ({reason}): {count:,}")
     lines.append(f"  rows out: {report['rows_out']:,}")
+    if report.get("years"):
+        per_year = ", ".join(f"{year}: {count:,}" for year, count in report["years"].items())
+        lines.append(f"  rows per year: {per_year}")
     missing = {col: n for col, n in report["missing"].items() if n}
     if missing:
         lines.append("  missing values per column:")
