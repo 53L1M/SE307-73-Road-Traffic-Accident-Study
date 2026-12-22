@@ -25,3 +25,8 @@ def test_clean_usa_one_year():
     assert df.iloc[0].us_traffic_impact == 3 and pd.isna(df.iloc[0].severity)
     assert df.iloc[0].hour == 7 and df.iloc[1].light == "dark_unknown"
     assert df.iloc[2].weather == "unknown"
+
+
+def test_scattered_clouds_is_clear_but_funnel_cloud_is_not():
+    assert map_us_weather("Scattered Clouds") == "clear"
+    assert map_us_weather("Funnel Cloud") == "other"

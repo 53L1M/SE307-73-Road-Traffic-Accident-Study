@@ -15,7 +15,7 @@ WEATHER_KEYWORDS = [
     ("rain", ["rain", "drizzle", "thunder", "storm", "shower", "t-storm"]),
     ("fog", ["fog", "mist", "haze", "smoke"]),
     ("wind", ["windy", "wind"]),
-    ("clear", ["fair", "clear", "cloudy", "overcast"]),
+    ("clear", ["fair", "clear", "cloudy", "clouds", "overcast"]),
 ]
 
 # 'Sunrise_Sunset' -> light category (anything else -> "unknown")

@@ -1,0 +1,6 @@
+collision_index,collision_year,date,time,collision_severity,weather_conditions,light_conditions,road_surface_conditions,speed_limit,urban_or_rural_area,latitude,longitude
+2018ALL00001,2018,05/03/2018,08:10,3,1,1,1,30,1,51.5074,-0.1278
+2019ALL00001,2019,12/08/2019,14:20,3,1,1,1,30,1,51.5074,-0.1278
+2019ALL00002,2019,20/11/2019,19:45,2,2,4,2,40,1,53.4808,-2.2426
+2020ALL00001,2020,02/07/2020,11:05,3,1,1,1,60,2,52.4862,-1.8904
+2021ALL00001,2021,15/01/2021,07:30,3,1,4,1,30,1,51.4545,-2.5879
