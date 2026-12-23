@@ -21,6 +21,7 @@ MISSING_SPEED = [-1, 99]
 
 def load_uk_raw(path):
     """Read a STATS19 collision CSV; older 'accident_*' column names are renamed to 'collision_*'."""
+    # low_memory=False reads each column as a whole, so its type is consistent
     raw = pd.read_csv(path, low_memory=False)
     raw = raw.rename(columns=lambda c: "collision_" + c[len("accident_"):] if c.startswith("accident_") else c)
     return raw
@@ -28,7 +29,9 @@ def load_uk_raw(path):
 
 def _map_codes(column, mapping, default="unknown"):
     """Turn a column of numeric codes into category names using a mapping dict."""
+    # errors='coerce' turns text that is not a number into a missing value instead of an error
     codes = pd.to_numeric(column, errors="coerce")
+    # map() looks each code up in the dictionary; codes that are not in it become the default
     return codes.map(mapping).fillna(default)
 
 
@@ -46,10 +49,12 @@ def clean_uk(raw):
     time_text = raw["time"].fillna("").astype(str)
     date_time = pd.to_datetime(raw["date"].astype(str) + " " + time_text,
                                format="%d/%m/%Y %H:%M", errors="coerce")
+    # date_time is missing wherever the time could not be read
     time_known = date_time.notna()
 
     speed = pd.to_numeric(raw["speed_limit"], errors="coerce")
 
+    # One line per harmonised column. Severity has no 'unknown' category, so it becomes missing
     frame = pd.DataFrame({
         "accident_id": raw["collision_index"].astype(str),
         "datetime": date_time.fillna(date),
@@ -64,6 +69,7 @@ def clean_uk(raw):
         "lon": raw["longitude"],
     })
 
+    # The shared last step: time parts, coordinate check, duplicates and types
     df = schema.finalize(frame, "UK")
     report["dropped"]["duplicate id"] = len(frame) - len(df)
     report["rows_out"] = len(df)

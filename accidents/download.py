@@ -8,11 +8,13 @@ import requests
 
 from accidents import config, io
 
+# The {} is replaced by a year
 UK_URL = ("https://data.dft.gov.uk/road-accidents-safety-data/"
           "dft-road-casualty-statistics-collision-{}.csv")
 UK_ALL_YEARS_URL = UK_URL.format("1979-latest-published-year")
 UK_OLD_YEARS = [2019, 2020]      # DfT publishes these only inside the 1.5 GB all-years file
 
+# This address returns the list of all BAAC files with their titles and links
 FRANCE_API = "https://www.data.gouv.fr/api/1/datasets/53698f4ca3a729239d2036df/"
 
 # The author's own 500,000-row sample, linked from the dataset's Kaggle page ("Sampled Data")
@@ -33,6 +35,7 @@ def download_file(url, path):
     # Write to a temporary name first, so a broken download never looks complete
     part = path.with_name(path.name + ".part")
     try:
+        # stream=True downloads piece by piece (1 MB here) instead of holding the whole file in memory
         with requests.get(url, stream=True, timeout=TIMEOUT) as response:
             response.raise_for_status()
             with open(part, "wb") as file:
@@ -41,6 +44,7 @@ def download_file(url, path):
     except requests.RequestException as error:
         print(f"  {path.name}: download failed ({error}). Manual download: {url}")
         return None
+    # The download is complete, so give the file its real name
     part.replace(path)
     print(f"  {path.name}: {path.stat().st_size / 1e6:.1f} MB")
     return path
@@ -61,16 +65,19 @@ def extract_uk_years(source, years, dest, chunksize=200_000):
 
     source is a path or an open file (such as a web response), so the whole file is never in memory or on disk.
     """
+    # Each chunk is a small table: keep its 2019-2020 rows and forget the rest
     kept = []
     rows_read = 0
     wanted = [str(year) for year in years]
     for chunk in pd.read_csv(source, dtype=str, chunksize=chunksize):
+        # dtype=str above keeps every value exactly as it is written in the source
         kept.append(chunk[chunk["collision_year"].isin(wanted)])
         rows_read += len(chunk)
         if rows_read % 1_000_000 == 0:
             print(f"  read {rows_read:,} rows")
     table = pd.concat(kept)
 
+    # Save one file per year, named like the files DfT publishes for later years
     dest.mkdir(parents=True, exist_ok=True)
     files = {}
     for year in years:
@@ -96,6 +103,7 @@ def download_uk_old_years(dest):
         with requests.get(UK_ALL_YEARS_URL, stream=True, timeout=TIMEOUT) as response:
             response.raise_for_status()
             response.raw.decode_content = True       # undo gzip if the server used it
+            # Give pandas the open connection, not the URL: with a URL it would load all 1.5 GB first
             return extract_uk_years(response.raw, UK_OLD_YEARS, dest)
     except Exception as error:                       # network errors come from several libraries here
         print(f"  2019-2020: failed ({error}). Manual download: {UK_ALL_YEARS_URL}")
@@ -106,6 +114,7 @@ def pick_france_resources(resources, year):
     """Find the accident, place and user files of one year by title; None if one is missing."""
     picked = {}
     for resource in resources:
+        # File names change between years, so match on words in the title
         title = resource["title"].lower()
         if str(year) not in title or "vehicules" in title:
             continue
@@ -115,6 +124,7 @@ def pick_france_resources(resources, year):
             picked["lieux"] = resource["url"]
         elif "usagers" in title:
             picked["usagers"] = resource["url"]
+    # A year is usable only with all three files, because the cleaner joins them
     return picked if len(picked) == 3 else None
 
 
@@ -137,6 +147,7 @@ def download_france(years, dest):
             continue
         print(f"  {year}:")
         paths = {name: download_file(url, dest / str(year) / f"{name}.csv") for name, url in urls.items()}
+        # download_file returns None on failure, so all() is true only when every file arrived
         if all(paths.values()):
             files[year] = paths
     return files
@@ -147,6 +158,7 @@ def unpack_usa(archive, dest):
     if not zipfile.is_zipfile(archive):              # Google Drive sometimes answers with a web page
         return None
     with zipfile.ZipFile(archive) as z:
+        # The CSV may be inside a folder in the zip, so compare only the last part of each name
         members = [name for name in z.namelist() if name.split("/")[-1] == USA_FILE]
         if not members:
             return None

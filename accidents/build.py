@@ -12,6 +12,7 @@ from accidents.sources.usa import clean_usa, load_usa_raw
 def _committed_part(path):
     """Load a committed file (already cleaned) as one (table, report) pair."""
     print(f"  using committed file {path.name}")
+    # The file is already clean, so its report only counts the rows
     df = io.read_processed(path)
     return df, schema.new_report(len(df))
 
@@ -25,6 +26,7 @@ def _uk_parts():
         if path.exists():
             parts.append(clean_uk(load_uk_raw(path)))
             years_done.append(year)
+    # A fresh copy of the project has no raw 2019-2020 files, but it has the committed one
     committed = config.DATA_UK / io.UK_COMMITTED_NAME
     if committed.exists() and not any(year in years_done for year in UK_OLD_YEARS):
         parts.insert(0, _committed_part(committed))
@@ -38,6 +40,7 @@ def _france_parts():
         folder = config.DATA_RAW / "france" / str(year)
         files = [folder / f"{name}.csv" for name in ["caract", "lieux", "usagers"]]
         if all(path.exists() for path in files):
+            # The * passes the three tables as three separate arguments
             parts.append(clean_france(*[read_baac_csv(path) for path in files]))
     return parts
 
@@ -53,11 +56,13 @@ def _usa_parts():
     return []
 
 
+# Which function prepares which country. The values are the functions themselves, without ()
 PARTS = {"UK": _uk_parts, "France": _france_parts, "USA": _usa_parts}
 
 
 def build_country(country):
     """Clean and save one country; returns its cleaning report, or None if there is no input."""
+    # Look up the country's function and call it
     parts = PARTS[country]()
     if not parts:
         return None
@@ -82,6 +87,7 @@ def export_committed():
 
 def main(argv=None):
     """Build every country and print its cleaning report."""
+    # argparse reads the options typed after the command and also provides --help
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--export-committed", action="store_true",
                         help="also save the US 2019-2022 and UK 2019-2020 files that are kept in the repository")
@@ -93,6 +99,7 @@ def main(argv=None):
             print(f"{country}: no input files, skipped. Run: python -m accidents.download")
         else:
             print(schema.format_report(report, country))
+            # Say so clearly if a year could not be built
             expected = config.country_years(country)
             missing_years = [year for year in expected if year not in report["years"]]
             if missing_years:

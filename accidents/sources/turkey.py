@@ -8,6 +8,7 @@ import pandas as pd
 from accidents.config import DATA_TURKEY, YEARS
 
 # Each table is found by a word in its file name (inside data/turkey/source/<year>/)
+# Aylara = by month, Haftanın = of the week, Günışığı = daylight, İllere = by province
 TABLE_KEYWORDS = {
     "month": "Aylara",
     "weekday": "Haftanın",
@@ -38,6 +39,7 @@ MONTHS = {"january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june":
 WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
             "friday": 4, "saturday": 5, "sunday": 6}
 DAYTIME = {"daytime": "day", "night": "night", "twilight": "twilight"}
+# Which dictionary belongs to which table
 LABELS = {"month": MONTHS, "weekday": WEEKDAYS, "daytime": DAYTIME}
 
 # Some years abbreviate two province names; use the full name every year
@@ -46,6 +48,7 @@ PROVINCE_NAMES = {"K.Maraş": "Kahramanmaraş", "Ş.Urfa": "Şanlıurfa"}
 
 def _nfc(text):
     """Write Turkish letters in one standard Unicode form, so 'ğ' always compares equal to 'ğ'."""
+    # 'ğ' can be stored as one character or as 'g' plus a mark; both look the same but are not equal
     return unicodedata.normalize("NFC", str(text))
 
 
@@ -74,10 +77,13 @@ def _read_labelled(path, labels):
     """Read a month, weekday or daytime table into (category, count) rows."""
     table = pd.read_excel(path, header=None)
     first = _first_data_row(table)
+    # Find the count column by its header text, because its position is different in some years
     count_column = next(c for c in table.columns[1:]
                         if ACCIDENT_HEADER in _header_text(table, c, first))
+    # Go through the rows as (label, count) pairs and keep only those with a known label
     rows = []
     for label, count in zip(table[0], pd.to_numeric(table[count_column], errors="coerce")):
+        # 'Ağustos - August' -> 'august'
         english = str(label).split("-")[-1].strip().lower()
         if english in labels and pd.notna(count):
             rows.append((str(labels[english]), float(count)))
@@ -92,6 +98,7 @@ def _read_provinces(path):
     for name_column in table.columns:
         if "province" not in _header_text(table, name_column, first):
             continue
+        # The block's count column is the first matching one to the right of its names
         count_column = next(c for c in table.columns
                             if c > name_column and ACCIDENT_HEADER in _header_text(table, c, first))
         block = pd.DataFrame({
@@ -120,10 +127,12 @@ def load_turkey(source_dir=DATA_TURKEY / "source", years=YEARS):
                 table = _read_provinces(path)
             else:
                 table = _read_labelled(path, LABELS[dimension])
+            # TÜİK gives counts; the share is each count as a percentage of the table's total
             table["share_pct"] = table["count"] / table["count"].sum() * 100
             table["year"] = year
             table["dimension"] = dimension
             table["source_url"] = SOURCE_URLS.get(year)
+            # Every table now has the same columns, so all of them can be stacked into one
             parts.append(table[COLUMNS])
 
     if not parts:

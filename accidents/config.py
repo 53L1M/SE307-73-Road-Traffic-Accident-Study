@@ -12,6 +12,7 @@ DATA_TURKEY = ROOT / "data" / "turkey"
 IMAGES = ROOT / "images"
 
 # Randomness
+# The same seed everywhere, so samples and models give the same result on every run
 SEED = 42
 
 # Years
@@ -21,7 +22,8 @@ LATEST_YEAR = 2025                    # default year for per-country views and t
 COMPARISON_YEAR = 2022                # latest year all four countries share
 COVID_YEARS = [2020, 2021]            # shaded in trend charts
 
-# Country key -> ISO-3 code (used by the world map)
+# Country key -> ISO-3 code (used by the world map).
+# The key is the short name used everywhere in the code
 COUNTRIES = {"UK": "GBR", "France": "FRA", "USA": "USA", "Turkey": "TUR"}
 
 # Countries with one row per accident (Turkey has only aggregate tables)
@@ -43,6 +45,7 @@ COLOURS = {
     "Turkey": "#d62728",
 }
 
+# Full names for titles and labels. "Great Britain" because STATS19 has no Northern Ireland data
 DISPLAY_NAMES = {
     "UK": "United Kingdom (Great Britain)",
     "France": "France",
@@ -53,4 +56,5 @@ DISPLAY_NAMES = {
 
 def country_years(country):
     """The years of data this project uses for a country."""
+    # Only the USA has a shorter range
     return USA_YEARS if country == "USA" else YEARS

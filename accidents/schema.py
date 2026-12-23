@@ -4,6 +4,8 @@ import pandas as pd
 
 from accidents import config
 
+# Every country ends up with the same columns and the same category names,
+# so one analysis function works for all of them.
 # Output columns, in this exact order
 COLUMNS = [
     "country", "accident_id", "datetime",
@@ -31,11 +33,13 @@ LIGHT_TO_DAYTIME = {
     "unknown": None,
 }
 
+# Whole-number columns that may have gaps. pandas' 'Int64' type (capital I) allows missing values, plain int does not
 INT_COLUMNS = ["year", "month", "weekday", "hour", "us_traffic_impact"]
 
 
 def finalize(df, country):
     """Turn a cleaner's output into exactly the harmonised schema for one country."""
+    # Work on a copy, so the caller's table is not changed
     out = df.copy()
 
     # 1. Add any harmonised column the source doesn't have, as missing
@@ -50,6 +54,7 @@ def finalize(df, country):
     out["year"] = out["datetime"].dt.year
     out["month"] = out["datetime"].dt.month
     out["weekday"] = out["datetime"].dt.weekday          # 0 = Monday
+    # A missing time would otherwise look like midnight (hour 0), so '_time_known' tells which hours are real
     out["hour"] = out["datetime"].dt.hour
     if "_time_known" in out.columns:
         time_known = out["_time_known"].fillna(False).astype(bool)
@@ -64,6 +69,7 @@ def finalize(df, country):
     lon = pd.to_numeric(out["lon"], errors="coerce")
     if country in config.BBOX:
         lat_min, lat_max, lon_min, lon_max = config.BBOX[country]
+        # A coordinate counts only if both latitude and longitude are inside the box
         inside = lat.between(lat_min, lat_max) & lon.between(lon_min, lon_max)
         lat = lat.where(inside)
         lon = lon.where(inside)
@@ -75,6 +81,7 @@ def finalize(df, country):
 
     # 6. Types: categories in a fixed order, nullable integers, float speed limit
     for col, allowed in CATEGORIES.items():
+        # Stop on an unexpected value: pandas would silently turn it into a missing one
         bad = set(out[col].dropna().astype(str)) - set(allowed)
         if bad:
             raise ValueError(f"{country}: column '{col}' has unexpected values {sorted(bad)}")
@@ -89,6 +96,7 @@ def finalize(df, country):
 
 def validate(df):
     """Return a list of problems with a harmonised table; an empty list means it is valid."""
+    # Collect all problems instead of stopping at the first one
     problems = []
     missing = [c for c in COLUMNS if c not in df.columns]
     extra = [c for c in df.columns if c not in COLUMNS]
@@ -103,6 +111,7 @@ def validate(df):
             if bad:
                 problems.append(f"{col}: unexpected values {sorted(bad)}")
 
+    # Numbers must be in their possible range
     for col, low, high in [("hour", 0, 23), ("weekday", 0, 6)]:
         if col in df.columns:
             values = pd.to_numeric(df[col], errors="coerce").dropna()
@@ -118,6 +127,7 @@ def combine(parts):
         df = pd.concat(frames, ignore_index=True)
     else:
         df = pd.DataFrame(columns=COLUMNS)
+    # The same accident ID in two years would be counted twice, so keep the first one
     rows_before = len(df)
     df = df.drop_duplicates(subset="accident_id", keep="first").reset_index(drop=True)
 
@@ -132,6 +142,7 @@ def combine(parts):
     for _, part_report in parts:
         report["rows_in"] += part_report["rows_in"]
         for reason, count in part_report["dropped"].items():
+            # get(reason, 0) starts at 0 the first time a reason appears
             report["dropped"][reason] = report["dropped"].get(reason, 0) + count
     if rows_before > len(df):
         duplicates = rows_before - len(df)
@@ -148,7 +159,7 @@ def new_report(rows_in):
 
 
 def format_report(report, country):
-    """Turn a cleaning report into readable text for the notebook."""
+    """Turn a cleaning report into readable text, printed by the build command."""
     lines = [f"Cleaning report: {country}", f"  rows in:  {report['rows_in']:,}"]
     for reason, count in report["dropped"].items():
         lines.append(f"  dropped ({reason}): {count:,}")
@@ -156,6 +167,7 @@ def format_report(report, country):
     if report.get("years"):
         per_year = ", ".join(f"{year}: {count:,}" for year, count in report["years"].items())
         lines.append(f"  rows per year: {per_year}")
+    # List only the columns that have missing values
     missing = {col: n for col, n in report["missing"].items() if n}
     if missing:
         lines.append("  missing values per column:")

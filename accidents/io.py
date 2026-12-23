@@ -19,6 +19,7 @@ def write_processed(df, path):
 
 def read_processed(path):
     """Load a cleaned table and give every column the type schema.finalize() gives it."""
+    # A CSV file stores only text, so the column types must be given again when reading
     types = {"country": str, "accident_id": str, "is_daytime": "boolean",
              "speed_limit": "float64", "lat": "float64", "lon": "float64"}
     types.update({col: "Int64" for col in schema.INT_COLUMNS})
@@ -37,6 +38,7 @@ def processed_path(country):
 def load_all():
     """Load every record-level country whose file exists: {country: table}."""
     data = {}
+    # Turkey is not in this list: its tables are read by sources/turkey.py
     for country in config.RECORD_COUNTRIES:
         path = processed_path(country)
         if path.exists():
