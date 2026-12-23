@@ -4,6 +4,8 @@ Each function takes a cleaned table and returns a small result table that the ch
 When a country lacks the data, the result is None (or an empty list), so the app can show a note instead of crashing.
 """
 
+import calendar
+
 import pandas as pd
 
 from accidents import schema
@@ -132,6 +134,9 @@ def turkey_share(turkey, dimension, year):
         # The Turkey table stores every category as text; '10' would come before '2' if it stayed text
         table["category"] = table["category"].astype(int)
         table = table.sort_values("category")
+    elif dimension == "daytime":
+        # key: sort by the position in DAYTIME_ORDER and not by the alphabet
+        table = table.sort_values("category", key=lambda column: column.map(DAYTIME_ORDER.index))
     return table.reset_index(drop=True)
 
 
@@ -160,3 +165,60 @@ def compare(frames, turkey, countries, dimension, year):
     if not parts:
         return pd.DataFrame(columns=["country", "category", "share_pct"]), notes
     return pd.concat(parts, ignore_index=True), notes
+
+
+def accident_count(country, data, turkey, year=None):
+    """Number of accidents of a country in one year, or in all its years together when no year is given."""
+    if country == "Turkey":
+        counts = None if turkey is None else turkey_yearly(turkey)
+    else:
+        counts = yearly_counts(data[country]) if country in data else None
+    if counts is None:
+        return 0
+    if year is not None:
+        counts = filter_year(counts, year)
+    return int(counts["count"].sum())
+
+
+def headline_figures(country, frame, year):
+    """The large figures at the top of the country panel, as a list of {label, value} texts.
+
+    A figure that the country has no data for is left out.
+    """
+    is_turkey = country == "Turkey"
+
+    def shares(dimension):
+        """Shares of one dimension, from the Turkey table or from the accident records."""
+        if is_turkey:
+            return turkey_share(frame, dimension, year)
+        return share_by(filter_year(frame, year), dimension)
+
+    figures = []
+    # The same function counts both kinds of tables; 'frame' goes in as the one that fits the country
+    count = accident_count(country, {} if is_turkey else {country: frame}, frame if is_turkey else None, year)
+    if count:
+        label = f"Accidents in {year}" + (" (sample)" if country == "USA" else "")
+        figures.append({"label": label, "value": f"{count:,}"})
+    months = shares("month")
+    if months is not None:
+        # idxmax gives the row with the largest share
+        busiest = int(months.loc[months["share_pct"].idxmax(), "category"])
+        figures.append({"label": "Busiest month", "value": calendar.month_name[busiest]})
+    daytime = shares("daytime")
+    if daytime is not None:
+        # sum() gives 0 when there is no night row
+        night = daytime.loc[daytime["category"] == "night", "share_pct"].sum()
+        figures.append({"label": "Share at night", "value": f"{night:.0f}%"})
+    return figures
+
+
+def severity_mix(df):
+    """Share of fatal, serious and slight accidents (columns severity, count, share_pct), or None without severity data."""
+    known = df["severity"].dropna()
+    if known.empty:
+        return None
+    order = schema.CATEGORIES["severity"]
+    # reindex keeps all three levels in this order, with 0 for a level that never occurs
+    counts = known.astype("object").value_counts().reindex(order, fill_value=0)
+    return pd.DataFrame({"severity": order, "count": counts.tolist(),
+                         "share_pct": (counts / counts.sum() * 100).tolist()})

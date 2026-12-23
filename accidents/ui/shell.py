@@ -2,7 +2,7 @@
 
 from dash import html
 
-from accidents.ui.icons import menu_icon
+from accidents.ui.icons import menu_icon, sidebar_icon
 
 # The five full-screen sections in page order; only one is visible at a time
 SECTIONS = ["intro", "map", "compare", "predict", "about"]
@@ -24,7 +24,12 @@ def top_bar():
         for name in SECTIONS[1:]
     ]
     return html.Header(className="top-bar glass", children=[
-        _goto_button("intro", "53L1M, back to the intro", "53L1M", "wordmark"),
+        html.Div(className="brand", children=[
+            _goto_button("intro", "53L1M, back to the intro", "53L1M", "wordmark"),
+            # Appears when the pointer or the keyboard is on the wordmark area
+            html.Button(sidebar_icon(), id="sidebar-toggle", className="icon-button", type="button",
+                        title="Countries", **{"aria-label": "Open or close the country list"}),
+        ]),
         html.Nav(menu, className="menu", **{"aria-label": "Sections"}),
     ])
 

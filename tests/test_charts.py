@@ -84,6 +84,20 @@ def test_world_map_greys_country_without_year():
     assert "USA" not in map_keys(fig) and "No data for 2025" in hover
 
 
+def test_world_map_has_one_trace_per_country():
+    """Each project country is its own group, so the app can make one country glow by its name."""
+    names = [trace.name for trace in charts.world_map(["UK", "France"]).data]
+    assert {"UK", "France"} <= set(names)
+
+
+def test_severity_mix_chart():
+    """Three parts of one bar, each named in text, with a weaker colour for less severe accidents."""
+    fig = charts.severity_mix_chart(analysis.severity_mix(UK), "UK")
+    assert [trace.name for trace in fig.data] == ["Fatal 33.3%", "Serious 0.0%", "Slight 66.7%"]
+    assert [trace.opacity for trace in fig.data] == [1.0, 0.6, 0.3]
+    assert len(charts.severity_mix_chart(None, "Turkey").data) == 0
+
+
 def test_trend_chart_marks_covid():
     """One line and one shaded COVID-19 area; without data there is a message."""
     counts = pd.DataFrame({"year": [2019, 2020, 2021, 2022], "count": [10, 6, 8, 9]})

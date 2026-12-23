@@ -39,6 +39,9 @@ DENSITY_DIVISOR = 1000
 GREY = "#6B7178"
 DARK_GREY = "#2B3036"
 
+# Text shown when the pointer is on a country that needs an explanation
+MAP_NOTES = {"UK": "Great Britain only (STATS19 excludes Northern Ireland)"}
+
 # Up to this many bars, the value is written on each bar; more would overlap
 MAX_LABELLED_BARS = 12
 
@@ -109,7 +112,7 @@ def _percent_bars(table, dimension, value_column, count_column, count_name, coun
         hovertemplate="%{x}: %{y:.1f}%<br>" + count_name + ": %{customdata:,}<extra></extra>",
     ))
     # type="category" keeps labels such as '09' as text; Plotly would read them as numbers
-    fig.update_xaxes(title=DIMENSION_NAMES[dimension].capitalize(), type="category")
+    fig.update_xaxes(title=DIMENSION_NAMES[dimension].capitalize(), type="category", showgrid=False)
     fig.update_yaxes(ticksuffix="%", rangemode="tozero")
     return fig
 
@@ -132,7 +135,32 @@ def severe_rate_chart(rates, dimension, country):
     # The hover text shows how many accidents the rate is based on: a rate from few accidents is less certain
     fig = _percent_bars(rates, dimension, "severe_pct", "accidents", "Based on accidents", country)
     fig.update_yaxes(title="% fatal or serious")
-    return _finish(fig, title, "Share of accidents that were fatal or serious")
+    return _finish(fig, title)
+
+
+def severity_mix_chart(mix, country):
+    """One horizontal bar split into fatal, serious and slight accidents, from analysis.severity_mix()."""
+    title = f"{config.DISPLAY_NAMES[country]}: how severe the accidents are"
+    if mix is None:
+        return _empty_figure(f"{title} (data not available)")
+    fig = go.Figure()
+    # index=False: each row is (severity, count, share_pct)
+    for severity, count, share in mix.itertuples(index=False):
+        fig.add_trace(go.Bar(
+            # The name with its percentage appears in the legend, so the colour strength is not the only sign
+            name=f"{severity.capitalize()} {share:.1f}%",
+            x=[share], y=[""], orientation="h", customdata=[count],
+            # The opacity is set for the whole trace, so the legend shows the weaker colours too
+            opacity=config.SEVERITY_STRENGTH[severity],
+            # A thin dark line separates the parts
+            marker={"color": config.COLOURS[country], "line": {"color": config.THEME["surface"], "width": 2}},
+            hovertemplate="%{x:.1f}%<br>Accidents: %{customdata:,}",
+        ))
+    fig.update_xaxes(title="% of accidents", ticksuffix="%", range=[0, 100])
+    # traceorder="normal" keeps the legend in the order fatal, serious, slight
+    fig.update_layout(barmode="stack", height=230, showlegend=True,
+                      legend={"orientation": "h", "y": 1.35, "traceorder": "normal"})
+    return _finish(fig, title)
 
 
 def us_impact_chart(dist):
@@ -152,7 +180,7 @@ def us_impact_chart(dist):
         cliponaxis=False,
         hovertemplate="Level %{x}: %{y:.1f}%<br>Accidents: %{customdata:,}<extra></extra>",
     ))
-    fig.update_xaxes(title="Impact level", type="category")
+    fig.update_xaxes(title="Impact level", type="category", showgrid=False)
     fig.update_yaxes(title="% of accidents", ticksuffix="%", rangemode="tozero")
     return _finish(fig, title, "How much the accident delayed traffic, not how badly people were hurt")
 
@@ -204,10 +232,10 @@ def turkey_province_chart(turkey):
     return _finish(fig, f"Türkiye: accidents by province, {year}")
 
 
-def _map_trace(codes, names, texts, keys, colour):
+def _map_trace(codes, names, texts, keys, colour, trace_name=None):
     """One group of countries on the world map, all in the same colour."""
     return go.Choropleth(
-        locations=codes, z=[1] * len(codes),
+        locations=codes, z=[1] * len(codes), name=trace_name,
         # Both ends of the colour scale are the same, so every country in the group gets this colour
         colorscale=[[0, colour], [1, colour]], showscale=False,
         marker_line_color=config.THEME["page"], marker_line_width=0.5,
@@ -227,24 +255,28 @@ def world_map(available, year=None):
     others = [c for c in pycountry.countries if c.alpha_3 not in project_codes]
     fig.add_trace(_map_trace([c.alpha_3 for c in others], [c.name for c in others],
                              ["No data"] * len(others), [None] * len(others), DARK_GREY))
+    # Nothing to see there, so no hover text; the app also uses this to know that no country is under the pointer
+    fig.update_traces(hoverinfo="skip", hovertemplate=None)
 
     # 2. The four project countries: coloured and clickable, or grey with the reason
     for country, code in config.COUNTRIES.items():
         name = config.DISPLAY_NAMES[country]
         if country in available:
-            trace = _map_trace([code], [name], ["Click to explore"], [country], config.COLOURS[country])
+            text = MAP_NOTES.get(country, "Click to explore")
+            trace = _map_trace([code], [name], [text], [country], config.COLOURS[country], country)
         else:
             reason = "No data" if year is None else f"No data for {year}"
-            trace = _map_trace([code], [name], [reason], [None], GREY)
+            trace = _map_trace([code], [name], [reason], [None], GREY, country)
         fig.add_trace(trace)
 
     fig.update_geos(projection_type="natural earth", showframe=False, showcoastlines=False, showlakes=False,
                     # A few disputed areas belong to no country code; colour them like the other land
-                    landcolor=DARK_GREY, bgcolor=config.THEME["surface"],
+                    landcolor=DARK_GREY, bgcolor="rgba(0,0,0,0)",
                     # Antarctica has no accident data and takes a lot of space
                     lataxis_range=[-58, 85])
     fig.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
-    return apply_theme(fig)
+    # The map lies directly on the page, so it has no background of its own (0 = fully transparent)
+    return apply_theme(fig).update_layout(paper_bgcolor="rgba(0,0,0,0)")
 
 
 def trend_chart(counts, country, note=""):
@@ -288,7 +320,7 @@ def comparison_chart(long, notes, dimension):
     # Countries may lack some categories, so set the order here instead of using the first country's order
     present = set(long["category"])
     order = [_label(dimension, category) for category in _all_categories(dimension) if category in present]
-    fig.update_xaxes(title=DIMENSION_NAMES[dimension].capitalize(), type="category",
+    fig.update_xaxes(title=DIMENSION_NAMES[dimension].capitalize(), type="category", showgrid=False,
                      categoryorder="array", categoryarray=order)
     fig.update_yaxes(title="% of the country's accidents", ticksuffix="%", rangemode="tozero")
     # One hover box with all countries, so they are easy to compare; the legend sits under the chart

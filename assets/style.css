@@ -2,6 +2,7 @@
 
 /* All colours and sizes in one place. The colours are the same as in accidents/config.py. */
 :root {
+  color-scheme: dark;      /* dark scroll bars and form fields */
   --page: #0B0E11;
   --surface: #1A1E23;
   --hover: #22262B;
@@ -20,6 +21,8 @@
   --radius-panel: 16px;
 
   --top-bar: 64px;
+  --side: 64px;            /* current width of the sidebar */
+  --move-time: 400ms;      /* sidebar and panel */
   --hover-time: 180ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -38,6 +41,8 @@ h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; }
 h1 { font-size: clamp(36px, 6vw, 80px); letter-spacing: -0.02em; }
 h2 { font-size: 32px; }
 .item { font-weight: 600; }
+body[data-sidebar="open"] { --side: 270px; }
+.small { font-size: 13px; }
 .muted { color: var(--text-muted); font-weight: 400; }
 
 /* Buttons start without the browser's own look */
@@ -75,7 +80,8 @@ button {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
 }
-.wordmark { justify-self: start; padding: 4px 8px; font-size: 22px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 4px; justify-self: start; }
+.wordmark { padding: 4px 8px; font-size: 22px; font-weight: 700; }
 .menu { display: flex; gap: 8px; }
 
 /* Menu buttons. Only the inside grows on hover, so the neighbours are not pushed away */
@@ -104,8 +110,9 @@ button {
    the Tab key skips them, but charts inside still get their correct size. */
 .section {
   position: fixed;
-  inset: 0;
+  inset: 0 0 0 var(--side);
   padding: calc(var(--top-bar) + 32px) 32px 32px;
+  transition: left var(--move-time) var(--ease);
   overflow-y: auto;
   visibility: hidden;
   opacity: 0;
@@ -118,6 +125,146 @@ body[data-section="about"] #about { visibility: visible; opacity: 1; }
 
 /* Intro: the title in the centre of the screen */
 #intro { display: grid; place-content: center; text-align: center; }
+
+/* Small square buttons that hold only a symbol */
+.icon-button { width: 36px; height: 36px; display: grid; place-items: center; font-size: 18px; }
+.icon-button:hover { background: var(--hover); }
+.ico .lines { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* The sidebar button is invisible until the pointer or the keyboard reaches the wordmark area */
+#sidebar-toggle { opacity: 0; transition: opacity var(--hover-time) var(--ease); }
+.brand:hover #sidebar-toggle, .brand:focus-within #sidebar-toggle { opacity: 1; }
+
+/* Text that only screen readers get */
+.screen-reader-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Sidebar: its width changes, and the text beside the flags fades */
+#sidebar {
+  position: fixed;
+  z-index: 9;
+  inset: var(--top-bar) auto 0 0;
+  width: var(--side);
+  padding: 16px 10px;
+  overflow: hidden;
+  transition: width var(--move-time) var(--ease);
+}
+.sidebar-title { height: 32px; padding-left: 8px; font-size: 16px; white-space: nowrap; }
+.country-row {
+  width: 100%;
+  height: 56px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--hover-time) var(--ease);
+}
+.country-row:hover:enabled { background: var(--hover); }
+.country-row:disabled { cursor: default; opacity: 0.55; }
+.row-text { flex: 1; display: grid; line-height: 1.3; }
+.row-count { font-size: 14px; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.sidebar-title, .row-text, .row-count { transition: opacity var(--move-time) var(--ease); }
+body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity: 0; }
+
+/* Flags: square pictures cut to a circle */
+.flag { width: 28px; height: 28px; flex: none; border-radius: 50%; object-fit: cover; }
+
+/* Map section: the map fills the whole section */
+#map { padding: var(--top-bar) 0 0; overflow: hidden; }
+#world-map { height: 100%; }
+/* Hand pointer on a country that can be opened */
+.on-country #world-map * { cursor: pointer !important; }
+
+/* Countries on the map: brighter under the pointer; a chosen country glows three times in its own colour
+   and then keeps a bright outline. app.js sets --glow to the country's colour */
+#world-map .choropleth { transition: filter var(--hover-time) var(--ease); }
+#world-map .choropleth.hovered { filter: brightness(1.2); }
+#world-map .choropleth:is(.hovered, .glow) path { stroke: var(--text) !important; stroke-width: 1.5px !important; }
+#world-map .choropleth.glow { filter: brightness(1.15); animation: glow 900ms ease-in-out 3; }
+@keyframes glow {
+  50% { filter: brightness(1.4) drop-shadow(0 0 6px var(--glow)) drop-shadow(0 0 18px var(--glow)); }
+}
+
+/* Buttons over the map: zoom at the top right; the keyboard buttons appear only when focused */
+.map-zoom { position: absolute; top: calc(var(--top-bar) + 16px); right: 16px; padding: 4px; border-radius: var(--radius-card); }
+.map-keyboard { position: absolute; top: calc(var(--top-bar) + 16px); left: 16px; }
+.keyboard-only { position: absolute; padding: 10px 16px; white-space: nowrap; opacity: 0; pointer-events: none; }
+.keyboard-only:focus { opacity: 1; background: var(--accent); color: #FFFFFF; }
+
+/* Country panel: always full height, pushed down so that all, half or nothing of it shows */
+#panel {
+  position: absolute;
+  inset: calc(var(--top-bar) + 8px) 12px 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  outline: none;
+  transition: transform var(--move-time) var(--ease);
+}
+body[data-panel="half"] #panel { transform: translateY(40%); }
+/* When closing, stay visible until the movement has ended */
+body[data-panel="closed"] #panel {
+  transform: translateY(105%);
+  visibility: hidden;
+  transition: transform var(--move-time) var(--ease), visibility 0s var(--move-time);
+}
+
+/* The handle: a short line in the middle of a larger area that is easy to hit */
+#panel-handle { width: 120px; height: 22px; flex: none; margin: 0 auto; display: grid; place-items: center; }
+#panel-handle::before { content: ""; width: 44px; height: 4px; border-radius: 2px; background: var(--text-muted); }
+
+/* Panel header: flag, name, years, note and the close button at the right end */
+.panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 20px 12px; }
+.panel-header h2 { font-size: 24px; }
+#panel-close { margin-left: auto; }
+
+/* A row of choices, such as years or tabs: radio buttons that look like small buttons */
+.choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.choices label {
+  display: block;
+  padding: 5px 12px;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--hover-time) var(--ease);
+}
+.choices label:hover { background: var(--hover); }
+.choices label:has(input:checked) { background: var(--accent); color: #FFFFFF; }
+.choices label:has(input:disabled) { background: none; color: var(--text-muted); opacity: 0.5; text-decoration: line-through; cursor: not-allowed; }
+.choices label:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+/* The round radio symbol is invisible, but it stays on the page for the keyboard */
+.choices input { position: absolute; opacity: 0; pointer-events: none; }
+
+/* Panel content: summary and tabs in the same place, only one of them visible */
+.panel-body { position: relative; flex: 1; min-height: 0; }
+.panel-view {
+  position: absolute;
+  inset: 0;
+  padding: 4px 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: opacity var(--move-time) var(--ease), visibility var(--move-time);
+}
+body[data-panel="full"] #panel-summary,
+body:not([data-panel="full"]) #panel-detail { visibility: hidden; opacity: 0; }
+.tabs { margin-bottom: 16px; }
+
+/* Large figures with a small label under each */
+.figures { display: grid; gap: 14px; }
+/* Half-open view: the figures on the left, the yearly trend on the right.
+   The space at the end is as high as the hidden part of the panel, so everything can be scrolled into view */
+.summary { display: grid; grid-template-columns: minmax(200px, auto) 1fr; gap: 32px; padding-bottom: 40vh; }
+.summary .card h3 { font-size: 15px; }
+.figure-value { font-size: 34px; font-weight: 700; line-height: 1.2; }
+
+/* Cards: one chart each, two next to each other when there is room */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.card { min-width: 0; padding: 16px 18px; border-radius: var(--radius-card); background: var(--surface); }
+.card h3 { font-size: 17px; }
+.card p { margin: 4px 0 8px; }
+.note { display: grid; place-items: center; min-height: 120px; }
 
 /* People who turned off animations in their system settings get no movement here */
 @media (prefers-reduced-motion: reduce) {

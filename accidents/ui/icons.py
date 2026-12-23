@@ -43,6 +43,12 @@ SHAPES = {
 }
 
 
+def sidebar_icon():
+    """Three horizontal lines: the button that opens and closes the country sidebar."""
+    lines = svg.Path(d="M4 7h16M4 12h16M4 17h16", className="lines")
+    return svg.Svg([lines], className="ico", viewBox="0 0 24 24", **{"aria-hidden": "true"})
+
+
 def menu_icon(name):
     """The icon of one menu button: map, compare, predict or about."""
     # aria-hidden: screen readers skip the picture, because the button already has a text name

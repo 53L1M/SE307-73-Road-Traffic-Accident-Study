@@ -118,3 +118,28 @@ def test_yearly_counts_and_turkey_yearly():
     assert analysis.available_years("UK", {"UK": two_years}, TR) == [2019, 2025]
     assert analysis.available_years("Turkey", {}, TR) == [2025]
     assert analysis.available_years("Turkey", {}, None) == []
+
+
+def test_accident_count():
+    """One year or all years together; a country without data has 0 accidents."""
+    two_years = pd.concat([UK, UK.assign(year=2019, accident_id=UK.accident_id + "x")])
+    assert analysis.accident_count("UK", {"UK": two_years}, TR) == 6
+    assert analysis.accident_count("UK", {"UK": two_years}, TR, 2019) == 3
+    assert analysis.accident_count("Turkey", {}, TR, 2025) == 1200
+    assert analysis.accident_count("USA", {}, TR) == 0 and analysis.accident_count("Turkey", {}, None) == 0
+
+
+def test_severity_mix_adds_up():
+    """The shares of fatal, serious and slight add up to 100, in that order; no severity data gives None."""
+    mix = analysis.severity_mix(UK)
+    assert list(mix.severity) == ["fatal", "serious", "slight"]
+    assert abs(mix.share_pct.sum() - 100) < 1e-9 and mix["count"].sum() == len(UK)
+    assert analysis.severity_mix(UK.assign(severity=pd.NA)) is None
+
+
+def test_turkey_daytime_order():
+    """Turkey's day/night table comes out in the same order as for the other countries: day, twilight, night."""
+    daytime = pd.DataFrame({"year": 2025, "dimension": "daytime", "category": ["day", "night", "twilight"],
+                            "share_pct": [60.0, 30.0, 10.0], "count": [6.0, 3.0, 1.0], "source_url": "x"})
+    s = analysis.turkey_share(daytime, "daytime", 2025)
+    assert list(s.category) == ["day", "twilight", "night"] and list(s.share_pct) == [60.0, 10.0, 30.0]

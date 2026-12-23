@@ -4,12 +4,12 @@ This file puts the page together. The parts of the page are in accidents/ui, the
 """
 
 import dash
-from dash import html
+from dash import ClientsideFunction, Input, Output, State, html
 
 from accidents import config
 from accidents.io import load_all
 from accidents.sources.turkey import load_turkey
-from accidents.ui import shell
+from accidents.ui import panel, shell, sidebar
 
 # Address of the app; 127.0.0.1 means that only this computer can open it
 HOST = "127.0.0.1"
@@ -24,6 +24,45 @@ def _heading(title, text):
     return [html.H2(title), html.P(text, className="muted")]
 
 
+def _add_panel_callbacks(app, data, turkey):
+    """Connect the country panel to the data. A callback runs again when one of its Inputs changes."""
+
+    # 1. A country was opened: set up its year selector. Keep the chosen year if the country has it
+    @app.callback(
+        Output("panel-year", "options"), Output("panel-year", "value"),
+        Input("country", "data"), State("panel-year", "value"),
+        prevent_initial_call=True)
+    def update_years(country, year):
+        """The years of the opened country, and the one that is selected."""
+        return (panel.year_options(country, data, turkey),
+                panel.pick_year(country, year or config.LATEST_YEAR, data, turkey))
+
+    # 2. Then fill the header and the summary
+    @app.callback(
+        Output("panel-name", "children"), Output("panel-flag", "src"),
+        Output("panel-note", "children"), Output("panel-summary", "children"),
+        Input("country", "data"), Input("panel-year", "value"),
+        prevent_initial_call=True)
+    def update_summary(country, year):
+        """The name, flag, note about missing years, and the half-open view."""
+        if country not in config.COUNTRIES:
+            return "", "", "", []
+        return (config.DISPLAY_NAMES[country], sidebar.flag_url(country),
+                panel.years_note(country, data, turkey), panel.panel_summary(country, year, data, turkey))
+
+    # 3. Fill only the tab that is open, so the large accident map is sent only when someone wants to see it
+    @app.callback(
+        Output("panel-content", "children"),
+        Input("country", "data"), Input("panel-year", "value"), Input("panel-tab", "value"),
+        prevent_initial_call=True)
+    def update_tab(country, year, tab):
+        """The charts of the open tab."""
+        return panel.panel_tab(country, year, tab, data, turkey)
+
+    # 4. Runs in the browser, in assets/app.js: remembers which country is under the pointer
+    app.clientside_callback(ClientsideFunction("ui", "hoverCountry"), Input("world-map", "hoverData"))
+
+
 def create_app(data, turkey, models=None):
     """Build the app from the country tables, the Turkey table (or None) and the saved models (or None)."""
     app = dash.Dash(__name__, title="Road Traffic Accident Study", update_title=None,
@@ -31,17 +70,19 @@ def create_app(data, turkey, models=None):
                     assets_folder=str(config.ROOT / "assets"), external_stylesheets=[FONT_URL])
     app.layout = html.Div([
         shell.top_bar(),
+        sidebar.sidebar(sidebar.sidebar_rows(data, turkey)),
         html.Main([
             shell.section("intro", [
                 html.H1("Road Traffic Accident Study"),
                 html.P("United Kingdom, France, United States and Türkiye", className="muted"),
             ]),
-            shell.section("map", _heading("Map", "Road accidents in four countries.")),
+            shell.section("map", panel.map_section(data, turkey)),
             shell.section("compare", _heading("Compare", "The countries side by side.")),
             shell.section("predict", _heading("Predict", "The chance that an accident is severe.")),
             shell.section("about", _heading("About", "Where the data comes from and what it covers.")),
         ]),
     ])
+    _add_panel_callbacks(app, data, turkey)
     return app
 
 
