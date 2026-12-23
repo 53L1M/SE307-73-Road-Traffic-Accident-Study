@@ -111,6 +111,14 @@ def test_comparison_chart_empty():
     assert fig.layout.title.text == "Select at least one country with data for this dimension"
 
 
+def test_charts_use_the_dark_surface():
+    """Charts have the same dark background as the app, with and without data."""
+    for share in [analysis.share_by(UK, "weekday"), None]:
+        fig = charts.share_chart(share, "weekday", "UK")
+        assert fig.layout.paper_bgcolor == config.THEME["surface"]
+        assert fig.layout.font.color == config.THEME["text"]
+
+
 def test_save_png(tmp_path, monkeypatch, capsys):
     """A chart is saved as a real PNG file (every PNG starts with the same few bytes)."""
     # Save into a temporary folder, not into the project's images folder

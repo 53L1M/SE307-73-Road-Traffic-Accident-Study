@@ -1,0 +1,125 @@
+/* Look of the app: colours, type, shapes and layout. The behaviour is in app.js. */
+
+/* All colours and sizes in one place. The colours are the same as in accidents/config.py. */
+:root {
+  --page: #0B0E11;
+  --surface: #1A1E23;
+  --hover: #22262B;
+  --text: #E8E8E8;
+  --text-muted: #9A9A9A;
+  --accent: #2F5BEA;
+  --accent-text: #8AA6FF;
+
+  --uk: #2DD4BF;
+  --france: #B07CFF;
+  --usa: #FFC145;
+  --turkey: #FF5A5F;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  --top-bar: 64px;
+  --hover-time: 180ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Page basics: dark background, Inter font, and no scrolling of the page itself */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 400 16px/1.5 Inter, system-ui, sans-serif;
+}
+
+/* Type: 700 for headings and menu labels, 600 for list items, 400 for supporting text */
+h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; }
+h1 { font-size: clamp(36px, 6vw, 80px); letter-spacing: -0.02em; }
+h2 { font-size: 32px; }
+.item { font-weight: 600; }
+.muted { color: var(--text-muted); font-weight: 400; }
+
+/* Buttons start without the browser's own look */
+button {
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* A visible ring around the element that the keyboard is on */
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* Frosted glass: half transparent, and what is behind it is blurred */
+.glass {
+  background: rgba(20, 24, 29, 0.6);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+/* A browser that cannot blur gets a nearly solid background, so the text stays readable */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass { background: rgba(20, 24, 29, 0.96); }
+}
+
+/* Top bar: the wordmark on the left, the menu in the middle */
+.top-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 10;
+  height: var(--top-bar);
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.wordmark { justify-self: start; padding: 4px 8px; font-size: 22px; font-weight: 700; }
+.menu { display: flex; gap: 8px; }
+
+/* Menu buttons. Only the inside grows on hover, so the neighbours are not pushed away */
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-weight: 700;
+  transition: background var(--hover-time) var(--ease), color var(--hover-time) var(--ease);
+}
+.menu-button > * { transition: transform var(--hover-time) var(--ease); }
+.menu-button:hover { background: var(--hover); }
+.menu-button:hover > * { transform: scale(1.06); }
+
+/* The button of the visible section */
+.menu-button[aria-current="page"] { color: var(--accent-text); }
+
+/* Menu icons: every shape has the button's text colour, the lines on top have the page colour */
+.ico { width: 24px; height: 24px; overflow: visible; fill: currentColor; }
+.ico .spark { fill: var(--page); }
+.ico .crease { fill: none; stroke: var(--page); stroke-width: 0.7; opacity: 0; }
+.ico .pin { stroke: var(--page); stroke-width: 1.2; }
+
+/* Sections lie on top of each other and fill the screen. Hidden ones use visibility, not display:
+   the Tab key skips them, but charts inside still get their correct size. */
+.section {
+  position: fixed;
+  inset: 0;
+  padding: calc(var(--top-bar) + 32px) 32px 32px;
+  overflow-y: auto;
+  visibility: hidden;
+  opacity: 0;
+}
+body[data-section="intro"] #intro,
+body[data-section="map"] #map,
+body[data-section="compare"] #compare,
+body[data-section="predict"] #predict,
+body[data-section="about"] #about { visibility: visible; opacity: 1; }
+
+/* Intro: the title in the centre of the screen */
+#intro { display: grid; place-content: center; text-align: center; }
+
+/* People who turned off animations in their system settings get no movement here */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
+}

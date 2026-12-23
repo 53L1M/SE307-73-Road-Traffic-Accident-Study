@@ -36,8 +36,8 @@ MAP_VIEWS = {"UK": (54.7, -3.2, 3.9), "France": (46.6, 2.4, 4.1), "USA": (38.5, 
 DENSITY_DIVISOR = 1000
 
 # World map greys: a project country without data for the year, and all other countries
-GREY = "#9aa0a6"
-LIGHT_GREY = "#e3e5e8"
+GREY = "#6B7178"
+DARK_GREY = "#2B3036"
 
 # Up to this many bars, the value is written on each bar; more would overlap
 MAX_LABELLED_BARS = 12
@@ -65,10 +65,25 @@ def _all_categories(dimension):
     return schema.CATEGORIES[dimension]
 
 
-def _set_title(fig, title, subtitle=""):
-    """Give a figure its title, and a smaller line under it if there is one."""
-    fig.update_layout(title={"text": title, "subtitle": {"text": subtitle}})
+def apply_theme(fig):
+    """Give a figure the app's dark colours and font. Every public chart function returns its figure through this."""
+    fig.update_layout(
+        # A solid background, so a saved PNG is also readable on GitHub's white page
+        paper_bgcolor=config.THEME["surface"], plot_bgcolor=config.THEME["surface"],
+        font={"color": config.THEME["text"], "family": "Inter, system-ui, sans-serif"},
+        title_subtitle_font_color=config.THEME["text_muted"],
+        hoverlabel={"bgcolor": config.THEME["hover"], "font_color": config.THEME["text"]},
+    )
+    # Quiet grid lines, so the data stands out
+    fig.update_xaxes(gridcolor=config.THEME["hover"], zerolinecolor=config.THEME["hover"])
+    fig.update_yaxes(gridcolor=config.THEME["hover"], zerolinecolor=config.THEME["hover"])
     return fig
+
+
+def _finish(fig, title, subtitle=""):
+    """Last step of a chart: its title, a smaller line under it if there is one, and the dark theme."""
+    fig.update_layout(title={"text": title, "subtitle": {"text": subtitle}})
+    return apply_theme(fig)
 
 
 def _empty_figure(title, subtitle=""):
@@ -76,7 +91,7 @@ def _empty_figure(title, subtitle=""):
     fig = go.Figure()
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
-    return _set_title(fig, title, subtitle)
+    return _finish(fig, title, subtitle)
 
 
 def _percent_bars(table, dimension, value_column, count_column, count_name, country):
@@ -106,7 +121,7 @@ def share_chart(share, dimension, country):
         return _empty_figure(f"{title} (data not available)")
     fig = _percent_bars(share, dimension, "share_pct", "count", "Accidents", country)
     fig.update_yaxes(title="% of accidents")
-    return _set_title(fig, title)
+    return _finish(fig, title)
 
 
 def severe_rate_chart(rates, dimension, country):
@@ -117,7 +132,7 @@ def severe_rate_chart(rates, dimension, country):
     # The hover text shows how many accidents the rate is based on: a rate from few accidents is less certain
     fig = _percent_bars(rates, dimension, "severe_pct", "accidents", "Based on accidents", country)
     fig.update_yaxes(title="% fatal or serious")
-    return _set_title(fig, title, "Share of accidents that were fatal or serious")
+    return _finish(fig, title, "Share of accidents that were fatal or serious")
 
 
 def us_impact_chart(dist):
@@ -139,7 +154,7 @@ def us_impact_chart(dist):
     ))
     fig.update_xaxes(title="Impact level", type="category")
     fig.update_yaxes(title="% of accidents", ticksuffix="%", rangemode="tozero")
-    return _set_title(fig, title, "How much the accident delayed traffic, not how badly people were hurt")
+    return _finish(fig, title, "How much the accident delayed traffic, not how badly people were hurt")
 
 
 def density_map(df, country, max_points=50_000):
@@ -163,9 +178,9 @@ def density_map(df, country, max_points=50_000):
         z=[1] * len(places), zmin=0, zmax=max(1, len(places) / DENSITY_DIVISOR),
         radius=4, colorscale="Inferno", showscale=False, hoverinfo="skip",
     ))
-    fig.update_layout(map={"style": "carto-positron", "center": {"lat": lat, "lon": lon}, "zoom": zoom},
+    fig.update_layout(map={"style": "carto-darkmatter", "center": {"lat": lat, "lon": lon}, "zoom": zoom},
                       margin={"l": 0, "r": 0, "b": 0})
-    return _set_title(fig, title, subtitle)
+    return _finish(fig, title, subtitle)
 
 
 def turkey_province_chart(turkey):
@@ -186,7 +201,7 @@ def turkey_province_chart(turkey):
     # dtick=1 writes every province name; the height grows with the number of provinces
     fig.update_yaxes(dtick=1)
     fig.update_layout(height=160 + 18 * len(rows), margin={"t": 120})
-    return _set_title(fig, f"Türkiye: accidents by province, {year}")
+    return _finish(fig, f"Türkiye: accidents by province, {year}")
 
 
 def _map_trace(codes, names, texts, keys, colour):
@@ -195,7 +210,7 @@ def _map_trace(codes, names, texts, keys, colour):
         locations=codes, z=[1] * len(codes),
         # Both ends of the colour scale are the same, so every country in the group gets this colour
         colorscale=[[0, colour], [1, colour]], showscale=False,
-        marker_line_color="white", marker_line_width=0.5,
+        marker_line_color=config.THEME["page"], marker_line_width=0.5,
         hovertext=names, text=texts,
         # The key is sent to the app when the country is clicked; None means "not clickable"
         customdata=np.array([[key] for key in keys], dtype=object),
@@ -211,7 +226,7 @@ def world_map(available, year=None):
     project_codes = set(config.COUNTRIES.values())
     others = [c for c in pycountry.countries if c.alpha_3 not in project_codes]
     fig.add_trace(_map_trace([c.alpha_3 for c in others], [c.name for c in others],
-                             ["No data"] * len(others), [None] * len(others), LIGHT_GREY))
+                             ["No data"] * len(others), [None] * len(others), DARK_GREY))
 
     # 2. The four project countries: coloured and clickable, or grey with the reason
     for country, code in config.COUNTRIES.items():
@@ -223,13 +238,13 @@ def world_map(available, year=None):
             trace = _map_trace([code], [name], [reason], [None], GREY)
         fig.add_trace(trace)
 
-    fig.update_geos(projection_type="natural earth", showframe=False, showcoastlines=False,
+    fig.update_geos(projection_type="natural earth", showframe=False, showcoastlines=False, showlakes=False,
                     # A few disputed areas belong to no country code; colour them like the other land
-                    landcolor=LIGHT_GREY,
+                    landcolor=DARK_GREY, bgcolor=config.THEME["surface"],
                     # Antarctica has no accident data and takes a lot of space
                     lataxis_range=[-58, 85])
     fig.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
-    return fig
+    return apply_theme(fig)
 
 
 def trend_chart(counts, country, note=""):
@@ -251,7 +266,7 @@ def trend_chart(counts, country, note=""):
                      range=[counts["year"].min() - 0.5, counts["year"].max() + 0.5])
     # Start at zero, so a small change does not look like a big one
     fig.update_yaxes(title="Accidents", rangemode="tozero", tickformat=",")
-    return _set_title(fig, title, note)
+    return _finish(fig, title, note)
 
 
 def comparison_chart(long, notes, dimension):
@@ -279,7 +294,7 @@ def comparison_chart(long, notes, dimension):
     # One hover box with all countries, so they are easy to compare; the legend sits under the chart
     fig.update_layout(barmode="group", hovermode="x unified", showlegend=True,
                       legend={"orientation": "h", "y": -0.25})
-    return _set_title(fig, f"Accidents by {DIMENSION_NAMES[dimension]}", subtitle)
+    return _finish(fig, f"Accidents by {DIMENSION_NAMES[dimension]}", subtitle)
 
 
 def save_png(fig, name):

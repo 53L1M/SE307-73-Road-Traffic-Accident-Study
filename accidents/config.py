@@ -37,13 +37,27 @@ BBOX = {
     "USA": (24.4, 49.5, -125.0, -66.9),
 }
 
-# One colour per country, used in every chart
+# One colour per country, used in every chart and in the app. assets/style.css has the same values
 COLOURS = {
-    "UK": "#1f77b4",
-    "France": "#2ca02c",
-    "USA": "#ff7f0e",
-    "Turkey": "#d62728",
+    "UK": "#2DD4BF",
+    "France": "#B07CFF",
+    "USA": "#FFC145",
+    "Turkey": "#FF5A5F",
 }
+
+# Colours of the dark theme, also the same as in assets/style.css (tests/test_theme.py checks this)
+THEME = {
+    "page": "#0B0E11",          # page background
+    "surface": "#1A1E23",       # cards and charts
+    "hover": "#22262B",         # hovered or selected parts, chart grid lines
+    "text": "#E8E8E8",
+    "text_muted": "#9A9A9A",    # supporting text
+    "accent": "#2F5BEA",        # filled buttons, with white text
+    "accent_text": "#8AA6FF",   # highlighted text and the keyboard focus ring
+}
+
+# Severity has no colours of its own: it is the country colour at these strengths (1.0 = full)
+SEVERITY_STRENGTH = {"fatal": 1.0, "serious": 0.6, "slight": 0.3}
 
 # Full names for titles and labels. "Great Britain" because STATS19 has no Northern Ireland data
 DISPLAY_NAMES = {
