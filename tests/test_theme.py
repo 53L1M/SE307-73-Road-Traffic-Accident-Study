@@ -32,3 +32,5 @@ def test_text_and_country_colours_are_readable():
         for colour in [config.THEME["text_muted"], config.THEME["accent_text"], *config.COLOURS.values()]:
             assert contrast(colour, background) >= 4.5
     assert contrast("#FFFFFF", config.THEME["accent"]) >= 4.5
+    # Selected buttons: dark text on the light accent colour
+    assert contrast(config.THEME["page"], config.THEME["accent_text"]) >= 4.5

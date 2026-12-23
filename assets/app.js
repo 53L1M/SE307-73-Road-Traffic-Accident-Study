@@ -8,6 +8,8 @@
 const state = document.body.dataset;
 let hovered = null;             // key of the country under the pointer, e.g. "UK", or null
 let pressedAt = { x: 0, y: 0 }; // where the mouse button went down, to tell a click from a drag
+let zoomGoal = 1;               // the map size that the running zoom movement ends at
+let zoomTimer = null;           // set while a zoom movement is running
 
 // Show one section and hide the others. "fast" is for shorter transitions.
 function setSection(name, fast = false) {
@@ -21,9 +23,45 @@ function setSection(name, fast = false) {
   });
 }
 
-// Set the country panel to closed, half or full.
+// Set the country panel to closed, half or full. The charts are needed only when it is full.
 function setPanel(size) {
   state.panel = size;
+  if (size === "full") want("show-charts", true);
+  else document.getElementById("panel-scroll")?.scrollTo(0, 0);
+  if (size === "closed") forgetCharts();
+}
+
+// Tell Python to make the charts (show-charts) or the accident map (show-map), or to remove them.
+const wanted = {};
+function want(store, value) {
+  // Send only changes, because every message makes Python work
+  if (Boolean(wanted[store]) === value) return;
+  wanted[store] = value;
+  window.dash_clientside.set_props(store, { data: value });
+}
+
+// The charts in the open panel are no longer needed.
+function forgetCharts() {
+  want("show-charts", false);
+  want("show-map", false);
+}
+
+// Scroll the open panel to one of its parts.
+function goToPart(id) {
+  document.getElementById("panel-scroll").scrollTo(0, document.getElementById(id).offsetTop);
+}
+
+// While the panel scrolls: mark the button of the part on screen, and load the accident map when it is near.
+function markPart() {
+  const box = document.getElementById("panel-scroll");
+  const buttons = [...document.querySelectorAll("[data-part]")];
+  const top = (button) => document.getElementById(button.dataset.part).offsetTop - box.scrollTop;
+  // The part on screen is the last one that has passed the middle; at the end of the page it is the last part
+  const atEnd = box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+  const current = atEnd ? buttons.at(-1) : buttons.findLast((button) => top(button) < box.clientHeight / 2);
+  buttons.forEach((button) => button.setAttribute("aria-current", button === current));
+  // "Near" means at most one screen below the visible area
+  if (state.panel === "full" && top(buttons.at(-1)) < 2 * box.clientHeight) want("show-map", true);
 }
 
 // Open the sidebar if it is closed, close it if it is open.
@@ -33,6 +71,7 @@ function toggleSidebar() {
 
 // Show a country's data. set_props hands the key to Python, which fills the panel.
 function openCountry(key) {
+  if (state.panel !== "full") forgetCharts();
   window.dash_clientside.set_props("country", { data: key });
   if (state.panel === "closed") setPanel("half");
   // Move the keyboard focus into the panel, so Tab continues there
@@ -56,10 +95,22 @@ function markCountry(key, className) {
 }
 
 // Zoom the world map in (factor above 1) or out, between 1 and 8 times its normal size.
+// CSS first stretches the drawn picture smoothly; when no more calls come, Plotly draws it once in the new size.
 function zoomMap(factor) {
   const plot = document.querySelector("#world-map .js-plotly-plot");
-  const scale = plot._fullLayout.geo.projection.scale * factor;
-  window.Plotly.relayout(plot, { "geo.projection.scale": Math.min(8, Math.max(1, scale)) });
+  const picture = plot.querySelector(".main-svg");
+  const drawn = plot._fullLayout.geo.projection.scale;
+  // During a running movement, continue from its goal, so quick clicks add up
+  zoomGoal = Math.min(8, Math.max(1, (zoomTimer ? zoomGoal : drawn) * factor));
+  picture.classList.add("zooming");
+  picture.style.transform = `scale(${zoomGoal / drawn})`;
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(() => {
+    zoomTimer = null;
+    picture.classList.remove("zooming");
+    picture.style.transform = "";
+    window.Plotly.relayout(plot, { "geo.projection.scale": zoomGoal });
+  }, 300);
 }
 
 // Dash calls this when the pointer moves onto or off a country (see app.py).
@@ -79,7 +130,10 @@ document.addEventListener("click", (event) => {
   const find = (selector) => event.target.closest(selector);
 
   const choice = find("[data-choose]");
-  if (choice) return chooseCountry(choice.dataset.choose);
+  if (choice) {
+    if (choice.getAttribute("aria-disabled") !== "true") chooseCountry(choice.dataset.choose);
+    return;
+  }
   if (find("#sidebar-toggle")) return toggleSidebar();
   // Any other click ends the glow
   markCountry(null, "glow");
@@ -87,6 +141,7 @@ document.addEventListener("click", (event) => {
   if (find("[data-goto]")) setSection(find("[data-goto]").dataset.goto);
   else if (find("[data-open]")) openCountry(find("[data-open]").dataset.open);
   else if (find("[data-zoom]")) zoomMap(Number(find("[data-zoom]").dataset.zoom));
+  else if (find("[data-part]")) goToPart(find("[data-part]").dataset.part);
   else if (find("#panel-close")) setPanel("closed");
   else if (find("#panel-handle")) setPanel(state.panel === "full" ? "half" : "full");
   else if (find("#world-map")) {
@@ -101,6 +156,11 @@ document.addEventListener("click", (event) => {
 // Remember where a press starts, also before Plotly.
 document.addEventListener("mousedown", (event) => {
   pressedAt = { x: event.clientX, y: event.clientY };
+}, true);
+
+// Scrolling inside the panel ("true", because scroll events do not reach the document otherwise).
+document.addEventListener("scroll", (event) => {
+  if (event.target.id === "panel-scroll") markPart();
 }, true);
 
 // Esc closes the panel.

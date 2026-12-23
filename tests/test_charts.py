@@ -90,6 +90,13 @@ def test_world_map_has_one_trace_per_country():
     assert {"UK", "France"} <= set(names)
 
 
+def test_world_map_leaves_out_antarctica():
+    """Antarctica is not drawn, but the map covers all latitudes, because Plotly cuts a zoomed map at its range."""
+    fig = charts.world_map(["UK"])
+    assert "ATA" not in {code for trace in fig.data for code in trace.locations}
+    assert not fig.layout.geo.showland and list(fig.layout.geo.lataxis.range) == [-90, 90]
+
+
 def test_severity_mix_chart():
     """Three parts of one bar, each named in text, with a weaker colour for less severe accidents."""
     fig = charts.severity_mix_chart(analysis.severity_mix(UK), "UK")
@@ -105,6 +112,18 @@ def test_trend_chart_marks_covid():
     assert len(fig.data) == 1 and len(fig.layout.shapes) == 1
     assert charts.trend_chart(counts, "USA", note="a sample").layout.title.subtitle.text == "a sample"
     assert "not available" in charts.trend_chart(None, "Turkey").layout.title.text.lower()
+
+
+def test_trend_chart_highlights_the_selected_year():
+    """The selected year is a larger point with its count above it; a year without data adds no point."""
+    counts = pd.DataFrame({"year": [2019, 2020, 2021, 2022], "count": [10, 6, 8, 12000]})
+    fig = charts.trend_chart(counts, "UK", selected=2022)
+    point = fig.data[1]
+    assert list(point.x) == [2022] and list(point.text) == ["12,000"]
+    assert point.marker.size > fig.data[0].marker.size
+    # Free space above the highest point, so the number is not cut off
+    assert fig.layout.yaxis.range[1] > 12000
+    assert len(charts.trend_chart(counts, "UK", selected=2025).data) == 1
 
 
 def test_comparison_chart():

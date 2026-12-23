@@ -143,3 +143,12 @@ def test_turkey_daytime_order():
                             "share_pct": [60.0, 30.0, 10.0], "count": [6.0, 3.0, 1.0], "source_url": "x"})
     s = analysis.turkey_share(daytime, "daytime", 2025)
     assert list(s.category) == ["day", "twilight", "night"] and list(s.share_pct) == [60.0, 10.0, 30.0]
+
+
+def test_busiest_month():
+    """The full name of the month with the most accidents; None for a year without data."""
+    # The three test accidents are in March, June and December, one in each
+    assert analysis.busiest_month("UK", UK, 2025) in ("March", "June", "December")
+    assert analysis.busiest_month("UK", UK, 2019) is None
+    summer = TR.assign(share_pct=[20.0 if month == "8" else 7.0 for month in TR.category])
+    assert analysis.busiest_month("Turkey", summer, 2025) == "August"

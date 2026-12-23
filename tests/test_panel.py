@@ -56,7 +56,7 @@ def test_headline_figures_for_a_record_country():
 def test_sidebar_rows_mark_sample_and_missing():
     """All four countries are listed; the USA is a sample and here has no file."""
     rows = {r["country"]: r for r in sidebar.sidebar_rows(DATA, TR)}
-    assert list(rows) == list(config.COUNTRIES)
+    assert list(rows) == sidebar.SIDEBAR_ORDER
     assert rows["USA"]["sample"] and not rows["USA"]["available"]
     assert rows["Turkey"]["count"] == 1200 and rows["UK"]["count"] == len(UK)
 
@@ -65,3 +65,49 @@ def test_every_country_has_a_flag_file():
     """The page shows a broken picture if a flag file is missing or has the wrong name."""
     for country in config.COUNTRIES:
         assert (config.ROOT / sidebar.flag_url(country).lstrip("/")).is_file()
+
+
+def test_turkey_is_first_only_in_the_sidebar():
+    """The sidebar has its own order; the charts and the comparison keep the order of config.py."""
+    assert [r["country"] for r in sidebar.sidebar_rows(DATA, TR)] == ["Turkey", "UK", "France", "USA"]
+    assert list(config.COUNTRIES) == ["UK", "France", "USA", "Turkey"]
+
+
+def test_bubble_content():
+    """The bubble shows name, year, busiest month and the yearly line; only the USA is marked as a sample."""
+    usa = UK.assign(country="USA", year=2022)
+    rows = {r["country"]: r for r in sidebar.sidebar_rows({"UK": UK, "USA": usa}, TR)}
+    assert rows["Turkey"]["yearly"] == [(2025, 1200)]
+    text = str(sidebar.bubble(rows["USA"], 3))
+    assert "United States" in text and "sample" in text and "2022" in text
+    assert rows["USA"]["busiest_month"] in text
+    assert "sample" not in str(sidebar.bubble(rows["UK"], 1))
+
+
+def test_bubble_without_data():
+    """A country without a built file still has a bubble that says so."""
+    rows = {r["country"]: r for r in sidebar.sidebar_rows(DATA, TR)}
+    text = str(sidebar.bubble(rows["France"], 2))
+    assert "France" in text and "No data built" in text
+
+
+def test_yearly_line_points():
+    """The line starts at the left edge and ends at the right one, and the highest year is at the top."""
+    points = sidebar.line_points([(2019, 50), (2020, 0), (2021, 100)])
+    # In SVG, y grows downwards: the largest count has the smallest y, and 0 lies on the ground line
+    assert [x for x, _ in points] == [0, sidebar.LINE_WIDTH / 2, sidebar.LINE_WIDTH]
+    assert [y for _, y in points] == [sidebar.LINE_HEIGHT / 2, sidebar.LINE_HEIGHT, 0]
+
+
+def test_open_panel_has_a_button_for_each_part():
+    """Every button in the panel leads to a part that is really on the page, in the order of TABS."""
+    parts = list(panel.country_panel()._traverse())
+    ids = {getattr(c, "id", None) for c in parts}
+    buttons = [getattr(c, "data-part") for c in parts if getattr(c, "data-part", None)]
+    assert buttons == [panel.part_id(tab) for tab in panel.TABS] and set(buttons) <= ids
+
+
+def test_parts_stay_empty_until_wanted():
+    """The charts of a part are made only when app.js asks for them."""
+    assert panel.panel_part(False, "UK", 2025, "Where", DATA, TR) == []
+    assert panel.panel_part(True, "UK", 2025, "Where", DATA, TR)

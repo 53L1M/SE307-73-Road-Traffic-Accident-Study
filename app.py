@@ -44,20 +44,25 @@ def _add_panel_callbacks(app, data, turkey):
         Input("country", "data"), Input("panel-year", "value"),
         prevent_initial_call=True)
     def update_summary(country, year):
-        """The name, flag, note about missing years, and the half-open view."""
+        """The name, flag, note about missing years, and the summary."""
         if country not in config.COUNTRIES:
             return "", "", "", []
         return (config.DISPLAY_NAMES[country], sidebar.flag_url(country),
                 panel.years_note(country, data, turkey), panel.panel_summary(country, year, data, turkey))
 
-    # 3. Fill only the tab that is open, so the large accident map is sent only when someone wants to see it
-    @app.callback(
-        Output("panel-content", "children"),
-        Input("country", "data"), Input("panel-year", "value"), Input("panel-tab", "value"),
-        prevent_initial_call=True)
-    def update_tab(country, year, tab):
-        """The charts of the open tab."""
-        return panel.panel_tab(country, year, tab, data, turkey)
+    # 3. The charts are made when the panel is fully open, one callback for each part.
+    # The accident map in "Where" is large, so it waits until someone scrolls near it
+    for tab in panel.TABS:
+        trigger = "show-map" if tab == "Where" else "show-charts"
+
+        # tab=tab gives each function its own tab; otherwise all of them would use the last one of the loop
+        @app.callback(
+            Output(f"{panel.part_id(tab)}-charts", "children"),
+            Input(trigger, "data"), Input("country", "data"), Input("panel-year", "value"),
+            prevent_initial_call=True)
+        def update_part(wanted, country, year, tab=tab):
+            """The charts of one part."""
+            return panel.panel_part(wanted, country, year, tab, data, turkey)
 
     # 4. Runs in the browser, in assets/app.js: remembers which country is under the pointer
     app.clientside_callback(ClientsideFunction("ui", "hoverCountry"), Input("world-map", "hoverData"))
@@ -70,7 +75,7 @@ def create_app(data, turkey, models=None):
                     assets_folder=str(config.ROOT / "assets"), external_stylesheets=[FONT_URL])
     app.layout = html.Div([
         shell.top_bar(),
-        sidebar.sidebar(sidebar.sidebar_rows(data, turkey)),
+        *sidebar.sidebar(sidebar.sidebar_rows(data, turkey)),
         html.Main([
             shell.section("intro", [
                 html.H1("Road Traffic Accident Study"),

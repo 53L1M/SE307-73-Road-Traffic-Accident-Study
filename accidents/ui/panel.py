@@ -1,6 +1,7 @@
 """The Map section: the world map, and the country panel that opens over it.
 
-The panel has two views: a short summary (half open) and four tabs with all charts (fully open).
+Half open, the panel shows a short summary. Fully open, it is one scrolling page: the summary at the top,
+and below it four parts with all charts.
 """
 
 from dash import dcc, html
@@ -8,9 +9,10 @@ from dash import dcc, html
 from accidents import analysis, charts, config
 from accidents.ui.sidebar import short_name
 
+# The four parts of the open panel, in page order. Each also has a button that scrolls to it
 TABS = ["Time", "Conditions", "Severity", "Where"]
 
-# The dimensions each tab shows. Turkey has a day/night table but no hours, so its Time tab is different
+# The dimensions each part shows. Turkey has a day/night table but no hours, so its Time part is different
 TIME_DIMENSIONS = ["hour", "weekday", "month"]
 TURKEY_TIME_DIMENSIONS = ["weekday", "month", "daytime", "hour"]
 CONDITION_DIMENSIONS = ["weather", "light", "road_surface"]
@@ -120,7 +122,7 @@ def _share_cards(country, table, year, dimensions):
 
 
 def _severity_cards(country, table, year):
-    """The Severity tab: injury severity for the UK and France, traffic impact for the USA, a note for Turkey."""
+    """The Severity part: injury severity for the UK and France, traffic impact for the USA, a note for Turkey."""
     if country == "Turkey":
         return [_note("Turkey: no severity data for single accidents")]
     rows = analysis.filter_year(table, year)
@@ -136,7 +138,7 @@ def _severity_cards(country, table, year):
 
 
 def _where_cards(country, table, year):
-    """The Where tab: a density map, or for Turkey a ranking of its 81 provinces."""
+    """The Where part: a density map, or for Turkey a ranking of its 81 provinces."""
     rows = analysis.filter_year(table, year)
     if country == "Turkey":
         return [chart_card("Each province's share of all accidents. Large cities also have the most people and traffic.",
@@ -147,7 +149,7 @@ def _where_cards(country, table, year):
 
 
 def panel_summary(country, year, data, turkey):
-    """The half-open view: up to three large figures and the yearly trend."""
+    """The top of the panel: up to three large figures, and the yearly trend with the selected year marked."""
     table = _country_table(country, data, turkey)
     if table is None:
         return []
@@ -155,9 +157,9 @@ def panel_summary(country, year, data, turkey):
         html.Div(figure["value"], className="figure-value"),
         html.Div(figure["label"], className="muted"),
     ]) for figure in analysis.headline_figures(country, table, year)]
-    # The trend always shows all years, whatever year is selected
+    # The trend always shows all years; the selected one is highlighted
     counts = analysis.turkey_yearly(table) if country == "Turkey" else analysis.yearly_counts(table)
-    trend = charts.trend_chart(counts, country)
+    trend = charts.trend_chart(counts, country, selected=year)
     # The figures stand to the left of the trend, so both fit into the half-open panel
     return [html.Div(className="summary", children=[
         html.Div(figures, className="figures"),
@@ -166,7 +168,7 @@ def panel_summary(country, year, data, turkey):
 
 
 def panel_tab(country, year, tab, data, turkey):
-    """The fully open view: the charts of one tab."""
+    """The charts of one part of the open panel."""
     table = _country_table(country, data, turkey)
     if table is None:
         return []
@@ -180,8 +182,23 @@ def panel_tab(country, year, tab, data, turkey):
     return _where_cards(country, table, year)
 
 
+def panel_part(wanted, country, year, tab, data, turkey):
+    """The charts of one part, or nothing as long as app.js has not asked for them."""
+    return panel_tab(country, year, tab, data, turkey) if wanted else []
+
+
+def part_id(tab):
+    """The id of a part on the page, e.g. 'Time' -> 'part-time'."""
+    return f"part-{tab.lower()}"
+
+
 def country_panel():
-    """The empty panel. app.py fills it when a country is opened; app.js opens and closes it."""
+    """The empty panel. app.py fills it when a country is opened; app.js opens, closes and scrolls it."""
+    part_buttons = [html.Button(tab, type="button", **{"data-part": part_id(tab)}) for tab in TABS]
+    parts = [html.Section(id=part_id(tab), children=[
+        html.H3(tab, className="part-title"),
+        html.Div(id=f"{part_id(tab)}-charts", className="cards"),
+    ]) for tab in TABS]
     return html.Div(id="panel", className="glass", tabIndex="-1", role="region",
                     **{"aria-label": "Country data"}, children=[
         html.Button(id="panel-handle", type="button", title="Show more or less",
@@ -194,13 +211,11 @@ def country_panel():
             html.Button("✕", id="panel-close", className="icon-button", type="button",
                         title="Close", **{"aria-label": "Close"}),
         ]),
-        # Both views lie on top of each other; CSS shows the one that fits the panel's state
-        html.Div(className="panel-body", children=[
-            html.Div(id="panel-summary", className="panel-view"),
-            html.Div(id="panel-detail", className="panel-view", children=[
-                dcc.RadioItems(id="panel-tab", className="choices tabs", options=TABS, value=TABS[0]),
-                html.Div(id="panel-content", className="cards"),
-            ]),
+        # The buttons are outside the scrolling box, so they always stay visible
+        html.Nav(part_buttons, id="panel-parts-menu", className="choices", **{"aria-label": "Parts"}),
+        html.Div(id="panel-scroll", children=[
+            html.Div(id="panel-summary"),
+            html.Div(parts, id="panel-parts"),
         ]),
     ])
 
@@ -223,5 +238,8 @@ def map_section(data, turkey):
         html.Div(zoom_buttons, className="map-zoom glass"),
         # The key of the country whose data is shown, written by app.js
         dcc.Store(id="country"),
+        # Written by app.js when the charts, and later the accident map, are needed
+        dcc.Store(id="show-charts", data=False),
+        dcc.Store(id="show-map", data=False),
         country_panel(),
     ]

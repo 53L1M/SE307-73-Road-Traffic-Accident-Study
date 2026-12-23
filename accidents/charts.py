@@ -252,7 +252,9 @@ def world_map(available, year=None):
 
     # 1. Every country that is not part of the project
     project_codes = set(config.COUNTRIES.values())
-    others = [c for c in pycountry.countries if c.alpha_3 not in project_codes]
+    # Antarctica (ATA) has no accident data and would take a lot of space
+    left_out = project_codes | {"ATA"}
+    others = [c for c in pycountry.countries if c.alpha_3 not in left_out]
     fig.add_trace(_map_trace([c.alpha_3 for c in others], [c.name for c in others],
                              ["No data"] * len(others), [None] * len(others), DARK_GREY))
     # Nothing to see there, so no hover text; the app also uses this to know that no country is under the pointer
@@ -270,17 +272,27 @@ def world_map(available, year=None):
         fig.add_trace(trace)
 
     fig.update_geos(projection_type="natural earth", showframe=False, showcoastlines=False, showlakes=False,
-                    # A few disputed areas belong to no country code; colour them like the other land
-                    landcolor=DARK_GREY, bgcolor="rgba(0,0,0,0)",
-                    # Antarctica has no accident data and takes a lot of space
-                    lataxis_range=[-58, 85])
+                    # Plotly's own land would bring Antarctica back
+                    showland=False, bgcolor="rgba(0,0,0,0)",
+                    # Plotly cuts the zoomed map at this range, so use all of it; the centre is a little to the north
+                    lataxis_range=[-90, 90], center={"lon": 0, "lat": 12})
     fig.update_layout(margin={"l": 0, "r": 0, "t": 0, "b": 0})
     # The map lies directly on the page, so it has no background of its own (0 = fully transparent)
     return apply_theme(fig).update_layout(paper_bgcolor="rgba(0,0,0,0)")
 
 
-def trend_chart(counts, country, note=""):
-    """Line of accidents per year with the COVID-19 years shaded, from analysis.yearly_counts() or turkey_yearly()."""
+def _faded(hex_colour, strength):
+    """The same colour, partly transparent: strength 0 is invisible, 1 is solid."""
+    # '#RRGGBB' -> three numbers from 0 to 255
+    red, green, blue = [int(hex_colour[i:i + 2], 16) for i in (1, 3, 5)]
+    return f"rgba({red},{green},{blue},{strength})"
+
+
+def trend_chart(counts, country, note="", selected=None):
+    """Line of accidents per year with the COVID-19 years shaded, from analysis.yearly_counts() or turkey_yearly().
+
+    The year 'selected' is drawn as a larger point with its number of accidents above it.
+    """
     title = f"{config.DISPLAY_NAMES[country]}: accidents per year"
     if counts is None or counts.empty:
         return _empty_figure(f"{title} (data not available)", note)
@@ -289,15 +301,31 @@ def trend_chart(counts, country, note=""):
         line={"color": config.COLOURS[country], "width": 2}, marker={"size": 8},
         hovertemplate="%{x}: %{y:,} accidents<extra></extra>",
     ))
+    chosen = counts[counts["year"] == selected]
+    if not chosen.empty:
+        fig.add_trace(go.Scatter(
+            x=chosen["year"], y=chosen["count"], mode="markers+text",
+            text=[f"{count:,}" for count in chosen["count"]], textposition="top center",
+            textfont={"size": 14, "weight": 700}, cliponaxis=False,
+            # A wide, half-transparent border around the point looks like a ring
+            marker={"size": 20, "color": config.COLOURS[country],
+                    "line": {"width": 5, "color": _faded(config.COLOURS[country], 0.35)}},
+            # The normal point below it already has the hover text
+            hoverinfo="skip",
+        ))
     # Half a year on both sides, so the shaded area covers the two year marks completely
     fig.add_vrect(x0=min(config.COVID_YEARS) - 0.5, x1=max(config.COVID_YEARS) + 0.5,
                   fillcolor="grey", opacity=0.15, line_width=0,
-                  annotation_text="COVID-19", annotation_position="top left")
+                  layer="below",
+                  # At the bottom there is always free space, because the lines start at zero
+                  annotation_text="COVID-19", annotation_position="bottom left")
     # dtick=1: one label per year, never '2019.5'
     fig.update_xaxes(title="Year", dtick=1,
                      range=[counts["year"].min() - 0.5, counts["year"].max() + 0.5])
-    # Start at zero, so a small change does not look like a big one
-    fig.update_yaxes(title="Accidents", rangemode="tozero", tickformat=",")
+    # Start at zero, so a small change does not look like a big one.
+    # The space above the highest point is for the number of the selected year
+    fig.update_yaxes(title="Accidents", range=[0, counts["count"].max() * 1.35], tickformat=",")
+    fig.update_layout(showlegend=False)
     return _finish(fig, title, note)
 
 

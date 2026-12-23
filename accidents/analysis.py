@@ -180,31 +180,38 @@ def accident_count(country, data, turkey, year=None):
     return int(counts["count"].sum())
 
 
+def _shares_of_year(country, frame, dimension, year):
+    """Shares of one dimension and year, from the Turkey table or from the accident records."""
+    if country == "Turkey":
+        return turkey_share(frame, dimension, year)
+    return share_by(filter_year(frame, year), dimension)
+
+
+def busiest_month(country, frame, year):
+    """Full name of the month with the most accidents, or None if there is no monthly data for the year."""
+    months = _shares_of_year(country, frame, "month", year)
+    if months is None:
+        return None
+    # idxmax gives the row with the largest share
+    return calendar.month_name[int(months.loc[months["share_pct"].idxmax(), "category"])]
+
+
 def headline_figures(country, frame, year):
     """The large figures at the top of the country panel, as a list of {label, value} texts.
 
     A figure that the country has no data for is left out.
     """
     is_turkey = country == "Turkey"
-
-    def shares(dimension):
-        """Shares of one dimension, from the Turkey table or from the accident records."""
-        if is_turkey:
-            return turkey_share(frame, dimension, year)
-        return share_by(filter_year(frame, year), dimension)
-
     figures = []
     # The same function counts both kinds of tables; 'frame' goes in as the one that fits the country
     count = accident_count(country, {} if is_turkey else {country: frame}, frame if is_turkey else None, year)
     if count:
         label = f"Accidents in {year}" + (" (sample)" if country == "USA" else "")
         figures.append({"label": label, "value": f"{count:,}"})
-    months = shares("month")
-    if months is not None:
-        # idxmax gives the row with the largest share
-        busiest = int(months.loc[months["share_pct"].idxmax(), "category"])
-        figures.append({"label": "Busiest month", "value": calendar.month_name[busiest]})
-    daytime = shares("daytime")
+    month = busiest_month(country, frame, year)
+    if month is not None:
+        figures.append({"label": "Busiest month", "value": month})
+    daytime = _shares_of_year(country, frame, "daytime", year)
     if daytime is not None:
         # sum() gives 0 when there is no night row
         night = daytime.loc[daytime["category"] == "night", "share_pct"].sum()

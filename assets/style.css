@@ -38,10 +38,10 @@ body {
 
 /* Type: 700 for headings and menu labels, 600 for list items, 400 for supporting text */
 h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.15; }
-h1 { font-size: clamp(36px, 6vw, 80px); letter-spacing: -0.02em; }
+h1 { font-size: clamp(32px, 3.5vw, 64px); letter-spacing: -0.02em; }
 h2 { font-size: 32px; }
 .item { font-weight: 600; }
-body[data-sidebar="open"] { --side: 270px; }
+body[data-sidebar="open"] { --side: 284px; }
 .small { font-size: 13px; }
 .muted { color: var(--text-muted); font-weight: 400; }
 
@@ -81,7 +81,7 @@ button {
   align-items: center;
 }
 .brand { display: flex; align-items: center; gap: 4px; justify-self: start; }
-.wordmark { padding: 4px 8px; font-size: 22px; font-weight: 700; }
+.wordmark { padding: 4px 8px; font-size: 22px; font-weight: 700; color: var(--accent-text); }
 .menu { display: flex; gap: 8px; }
 
 /* Menu buttons. Only the inside grows on hover, so the neighbours are not pushed away */
@@ -123,17 +123,30 @@ body[data-section="compare"] #compare,
 body[data-section="predict"] #predict,
 body[data-section="about"] #about { visibility: visible; opacity: 1; }
 
-/* Intro: the title in the centre of the screen */
-#intro { display: grid; place-content: center; text-align: center; }
+/* Intro: a frosted layer over the whole screen, with the title in the centre of the screen */
+#intro {
+  left: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  background: rgba(11, 14, 17, 0.35);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+/* Behind it lies the world map. Only the map itself is made visible, not the buttons of its section */
+body[data-section="intro"] #map { opacity: 1; }
+body[data-section="intro"] #world-map { visibility: visible; }
 
 /* Small square buttons that hold only a symbol */
 .icon-button { width: 36px; height: 36px; display: grid; place-items: center; font-size: 18px; }
 .icon-button:hover { background: var(--hover); }
 .ico .lines { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
-/* The sidebar button is invisible until the pointer or the keyboard reaches the wordmark area */
+/* The sidebar button is invisible until the pointer or the Tab key reaches the wordmark area.
+   :focus-visible means keyboard focus; plain :focus would also keep the button visible after a mouse click */
 #sidebar-toggle { opacity: 0; transition: opacity var(--hover-time) var(--ease); }
-.brand:hover #sidebar-toggle, .brand:focus-within #sidebar-toggle { opacity: 1; }
+.brand:hover #sidebar-toggle, .brand:has(:focus-visible) #sidebar-toggle { opacity: 1; }
 
 /* Text that only screen readers get */
 .screen-reader-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -142,15 +155,18 @@ body[data-section="about"] #about { visibility: visible; opacity: 1; }
 #sidebar {
   position: fixed;
   z-index: 9;
+  display: flex;
+  flex-direction: column;
   inset: var(--top-bar) auto 0 0;
   width: var(--side);
   padding: 16px 10px;
   overflow: hidden;
   transition: width var(--move-time) var(--ease);
 }
-.sidebar-title { height: 32px; padding-left: 8px; font-size: 16px; white-space: nowrap; }
+.sidebar-title { flex: none; height: 32px; padding-left: 8px; font-size: 16px; white-space: nowrap; }
 .country-row {
   width: 100%;
+  flex: none;
   height: 56px;
   padding: 0 8px;
   display: flex;
@@ -160,13 +176,58 @@ body[data-section="about"] #about { visibility: visible; opacity: 1; }
   white-space: nowrap;
   transition: background var(--hover-time) var(--ease);
 }
-.country-row:hover:enabled { background: var(--hover); }
-.country-row:disabled { cursor: default; opacity: 0.55; }
+.country-row:hover { background: var(--hover); }
+.country-row[aria-disabled="true"] { cursor: default; opacity: 0.55; }
+/* Closed sidebar: a square around the flag. The margin keeps the rows at the same height as before */
+body[data-sidebar="closed"] .country-row { width: 44px; height: 44px; margin: 6px 0; }
 .row-text { flex: 1; display: grid; line-height: 1.3; }
 .row-count { font-size: 14px; }
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
 .sidebar-title, .row-text, .row-count { transition: opacity var(--move-time) var(--ease); }
 body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity: 0; }
+
+/* Speech bubbles to the right of the flags. The top is worked out from the row number:
+   top bar, 16px padding, 32px heading, rows of 56px, and half a row to reach the middle of the flag */
+.bubble {
+  position: fixed;
+  z-index: 11;
+  left: calc(var(--side) + 10px);
+  top: calc(var(--top-bar) + 48px + var(--row) * 56px + 28px);
+  transform: translateY(-50%);
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--hover);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--hover-time) var(--ease);
+}
+/* The arrow is a small square turned by 45 degrees, half hidden behind the bubble */
+.bubble::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.bubble .item { font-size: 16px; }
+.bubble-line { width: 150px; margin-top: 8px; }
+.bubble-line svg { display: block; overflow: visible; }
+.bubble-years { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; }
+/* A bubble shows while the pointer or the Tab key is on its flag, and only when the sidebar is closed */
+body[data-sidebar="closed"]:has([data-choose="Turkey"]:is(:hover, :focus-visible)) #bubble-Turkey,
+body[data-sidebar="closed"]:has([data-choose="UK"]:is(:hover, :focus-visible)) #bubble-UK,
+body[data-sidebar="closed"]:has([data-choose="France"]:is(:hover, :focus-visible)) #bubble-France,
+body[data-sidebar="closed"]:has([data-choose="USA"]:is(:hover, :focus-visible)) #bubble-USA {
+  visibility: visible;
+  opacity: 1;
+}
 
 /* Flags: square pictures cut to a circle */
 .flag { width: 28px; height: 28px; flex: none; border-radius: 50%; object-fit: cover; }
@@ -174,6 +235,8 @@ body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity
 /* Map section: the map fills the whole section */
 #map { padding: var(--top-bar) 0 0; overflow: hidden; }
 #world-map { height: 100%; }
+/* While zooming, the drawn map is stretched smoothly; app.js then lets Plotly draw it sharply in the new size */
+#world-map .zooming { transition: transform 280ms var(--ease); }
 /* Hand pointer on a country that can be opened */
 .on-country #world-map * { cursor: pointer !important; }
 
@@ -220,9 +283,10 @@ body[data-panel="closed"] #panel {
 .panel-header h2 { font-size: 24px; }
 #panel-close { margin-left: auto; }
 
-/* A row of choices, such as years or tabs: radio buttons that look like small buttons */
+/* A row of choices that look like small buttons: radio buttons (label) or normal buttons.
+   The chosen one has the light accent colour with dark text */
 .choices { display: flex; flex-wrap: wrap; gap: 4px; }
-.choices label {
+.choices :is(label, button) {
   display: block;
   padding: 5px 12px;
   border-radius: var(--radius-control);
@@ -230,32 +294,43 @@ body[data-panel="closed"] #panel {
   cursor: pointer;
   transition: background var(--hover-time) var(--ease);
 }
-.choices label:hover { background: var(--hover); }
-.choices label:has(input:checked) { background: var(--accent); color: #FFFFFF; }
+.choices :is(label, button):hover { background: var(--hover); }
+.choices :is(label:has(input:checked), button[aria-current="true"]) { background: var(--accent-text); color: var(--page); }
 .choices label:has(input:disabled) { background: none; color: var(--text-muted); opacity: 0.5; text-decoration: line-through; cursor: not-allowed; }
 .choices label:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 /* The round radio symbol is invisible, but it stays on the page for the keyboard */
 .choices input { position: absolute; opacity: 0; pointer-events: none; }
 
-/* Panel content: summary and tabs in the same place, only one of them visible */
-.panel-body { position: relative; flex: 1; min-height: 0; }
-.panel-view {
-  position: absolute;
-  inset: 0;
+/* The buttons for the four parts, only in the open panel */
+#panel-parts-menu { padding: 0 20px 10px; }
+body:not([data-panel="full"]) #panel-parts-menu { display: none; }
+
+/* The scrolling page inside the panel: the summary, then the four parts */
+#panel-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
   padding: 4px 20px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  transition: opacity var(--move-time) var(--ease), visibility var(--move-time);
 }
-body[data-panel="full"] #panel-summary,
-body:not([data-panel="full"]) #panel-detail { visibility: hidden; opacity: 0; }
-.tabs { margin-bottom: 16px; }
+/* Not fully open: the parts have no height, but keep their width, so Plotly draws charts in the right size */
+body:not([data-panel="full"]) #panel-parts { height: 0; overflow: hidden; visibility: hidden; }
+.part-title { padding: 24px 0 12px; font-size: 22px; }
+/* Empty parts keep some height while their charts are loading, so the page does not jump */
+.cards:empty { min-height: 400px; }
+#part-where-charts { min-height: 640px; }
+/* Buttons scroll the page smoothly, unless the system asks for less motion */
+@media (prefers-reduced-motion: no-preference) {
+  body[data-panel="full"] #panel-scroll { scroll-behavior: smooth; }
+}
 
 /* Large figures with a small label under each */
 .figures { display: grid; gap: 14px; }
-/* Half-open view: the figures on the left, the yearly trend on the right.
-   The space at the end is as high as the hidden part of the panel, so everything can be scrolled into view */
-.summary { display: grid; grid-template-columns: minmax(200px, auto) 1fr; gap: 32px; padding-bottom: 40vh; }
+/* Summary: the figures on the left, the yearly trend on the right */
+.summary { display: grid; grid-template-columns: minmax(200px, auto) 1fr; gap: 32px; }
+/* Half open, the end of the panel is below the screen; this space lets everything be scrolled into view */
+body[data-panel="half"] .summary { padding-bottom: 40vh; }
 .summary .card h3 { font-size: 15px; }
 .figure-value { font-size: 34px; font-weight: 700; line-height: 1.2; }
 
