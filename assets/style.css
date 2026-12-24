@@ -299,12 +299,22 @@ body[data-panel="closed"] #panel {
 
 /* The selected year as text: right after the name, but without taking space, so nothing moves */
 .panel-title { position: relative; }
-#panel-year-text { position: absolute; left: calc(100% + 8px); bottom: 2px; white-space: nowrap; visibility: hidden; }
+#panel-year-text { position: absolute; left: calc(100% + 8px); bottom: 2px; white-space: nowrap; }
 /* Scrolled down in the open panel (data-years is set by app.js): the text replaces the year buttons and the note.
-   They keep their space, and the Tab key skips them. They go at once and fade in when they come back */
-#panel-year, #panel-note { transition: opacity var(--hover-time) var(--ease); }
-body[data-panel="full"][data-years="away"] :is(#panel-year, #panel-note) { visibility: hidden; opacity: 0; transition: none; }
-body[data-panel="full"][data-years="away"] #panel-year-text { visibility: visible; }
+   They keep their space, and the Tab key skips them.
+   One side fades out first (150ms), then the other fades in: the second time value is the waiting time.
+   "inherit" and not "visible", so everything stays hidden in a closed panel or a hidden section */
+:is(#panel-year, #panel-note), body[data-panel="full"][data-years="away"] #panel-year-text {
+  visibility: inherit;
+  opacity: 1;
+  transition: opacity 150ms linear 150ms, visibility 0s 150ms;
+}
+#panel-year-text, body[data-panel="full"][data-years="away"] :is(#panel-year, #panel-note) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms linear, visibility 0s 150ms;
+}
 
 /* A row of choices that look like small buttons: radio buttons (label) or normal buttons.
    The chosen one has the light accent colour with dark text */
@@ -366,5 +376,5 @@ body[data-panel="half"] .summary { padding-bottom: 40vh; }
 
 /* People who turned off animations in their system settings get no movement here */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; }
+  *, *::before, *::after { animation: none !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
 }

@@ -11,6 +11,7 @@ let hovered = null;             // key of the country under the pointer, e.g. "U
 let chosen = null;              // key of the country that was chosen in the sidebar and glows, or null
 let pointer = { x: 0, y: 0 };   // where the pointer is now
 let pressedAt = { x: 0, y: 0 }; // where the mouse button went down, to tell a click from a drag
+let clickedPart = null;         // id of the panel part whose button was clicked, until the next wheel, key or press
 let zoomGoal = 1;               // the map size that the running zoom movement ends at
 let zoomTimer = null;           // set while a zoom movement is running
 
@@ -36,11 +37,13 @@ function setPanel(size) {
 }
 
 // The year buttons show at the top of the open panel, until half of the yearly chart is scrolled away.
+// Then the buttons of the parts take over.
 function showYears() {
   const box = document.getElementById("panel-scroll");
   const card = document.querySelector("#panel-summary .card");
   const atTop = !box || !card || box.scrollTop <= 0;
   state.years = atTop || box.scrollTop <= card.offsetTop + card.offsetHeight / 2 ? "shown" : "away";
+  if (box) markPart();
 }
 
 // Tell Python to make the charts (show-charts) or the accident map (show-map), or to remove them.
@@ -60,20 +63,29 @@ function forgetCharts() {
 
 // Scroll the open panel to one of its parts.
 function goToPart(id) {
+  clickedPart = id;
   document.getElementById("panel-scroll").scrollTo(0, document.getElementById(id).offsetTop);
+  markPart();
 }
 
-// While the panel scrolls: mark the button of the part on screen, and load the accident map when it is near.
+// Mark the button of the part on screen, and load the accident map when it is near.
 function markPart() {
   const box = document.getElementById("panel-scroll");
   const buttons = [...document.querySelectorAll("[data-part]")];
   const top = (button) => document.getElementById(button.dataset.part).offsetTop - box.scrollTop;
-  // The part on screen is the last one that has passed the middle; at the end of the page it is the last part
-  const atEnd = box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
-  const current = atEnd ? buttons.at(-1) : buttons.findLast((button) => top(button) < box.clientHeight / 2);
-  buttons.forEach((button) => button.setAttribute("aria-current", button === current));
-  // "Near" means at most one screen below the visible area
-  if (state.panel === "full" && top(buttons.at(-1)) < 2 * box.clientHeight) want("show-map", true);
+  // The part on screen is the last one that has passed the middle, or the first one if none has;
+  // at the end of the page it is the last part. A clicked part comes before this rule
+  const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
+  const onScreen = atEnd ? buttons.at(-1)
+    : buttons.findLast((button) => top(button) < box.clientHeight / 2) ?? buttons[0];
+  const current = clickedPart ?? onScreen.dataset.part;
+  // While the year buttons show, no part is marked
+  buttons.forEach((button) => {
+    button.setAttribute("aria-current", state.years === "away" && button.dataset.part === current);
+  });
+  // "Near" means at most one screen below the visible area. Right after opening, the other charts
+  // are still missing and every part looks near, so wait for the first scroll
+  if (state.panel === "full" && box.scrollTop > 0 && top(buttons.at(-1)) < 2 * box.clientHeight) want("show-map", true);
 }
 
 // Open the sidebar if it is closed, close it if it is open.
@@ -208,10 +220,13 @@ document.addEventListener("mousemove", (event) => {
 
 // Scrolling inside the panel ("true", because scroll events do not reach the document otherwise).
 document.addEventListener("scroll", (event) => {
-  if (event.target.id !== "panel-scroll") return;
-  markPart();
-  showYears();
+  if (event.target.id === "panel-scroll") showYears();
 }, true);
+
+// When the user scrolls or presses something, the last clicked part no longer counts.
+["wheel", "keydown", "mousedown"].forEach((type) => {
+  document.addEventListener(type, () => { clickedPart = null; }, { capture: true, passive: true });
+});
 
 // Esc closes the panel.
 document.addEventListener("keydown", (event) => {
