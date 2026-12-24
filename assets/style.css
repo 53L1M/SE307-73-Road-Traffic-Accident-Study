@@ -86,16 +86,19 @@ button {
 
 /* Menu buttons. Only the inside grows on hover, so the neighbours are not pushed away */
 .menu-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 8px 14px;
   font-weight: 700;
   transition: background var(--hover-time) var(--ease), color var(--hover-time) var(--ease);
 }
-.menu-button > * { transition: transform var(--hover-time) var(--ease); }
+.menu-inside { display: flex; align-items: center; gap: 8px; transition: transform var(--hover-time) var(--ease); }
 .menu-button:hover { background: var(--hover); }
-.menu-button:hover > * { transform: scale(1.06); }
+.menu-button:hover .menu-inside { transform: scale(1.06); }
+/* The shapes do not fill their 24px box. These margins take away the empty space on both sides,
+   so icon and text stand exactly in the middle of the grey area */
+.menu-button[data-goto="map"] .ico { margin: 0 -2px; }
+.menu-button[data-goto="compare"] .ico { margin: 0 -3px; }
+.menu-button[data-goto="predict"] .ico { margin: 0 -4px; }
+.menu-button[data-goto="about"] .ico { margin: 0 -1.8px; }
 
 /* The button of the visible section */
 .menu-button[aria-current="page"] { color: var(--accent-text); }
@@ -186,7 +189,7 @@ body[data-sidebar="closed"] .country-row { width: 44px; height: 44px; margin: 6p
 .sidebar-title, .row-text, .row-count { transition: opacity var(--move-time) var(--ease); }
 body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity: 0; }
 
-/* Speech bubbles to the right of the flags. The top is worked out from the row number:
+/* Speech bubbles to the right of the country rows. The top is worked out from the row number:
    top bar, 16px padding, 32px heading, rows of 56px, and half a row to reach the middle of the flag */
 .bubble {
   position: fixed;
@@ -203,7 +206,8 @@ body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
-  transition: opacity var(--hover-time) var(--ease);
+  /* "left" moves exactly like the sidebar's width, so a visible bubble stays at its edge */
+  transition: opacity var(--hover-time) var(--ease), left var(--move-time) var(--ease);
 }
 /* The arrow is a small square turned by 45 degrees, half hidden behind the bubble */
 .bubble::before {
@@ -220,14 +224,24 @@ body[data-sidebar="closed"] :is(.sidebar-title, .row-text, .row-count) { opacity
 .bubble-line { width: 150px; margin-top: 8px; }
 .bubble-line svg { display: block; overflow: visible; }
 .bubble-years { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; }
-/* A bubble shows while the pointer or the Tab key is on its flag, and only when the sidebar is closed */
-body[data-sidebar="closed"]:has([data-choose="Turkey"]:is(:hover, :focus-visible)) #bubble-Turkey,
-body[data-sidebar="closed"]:has([data-choose="UK"]:is(:hover, :focus-visible)) #bubble-UK,
-body[data-sidebar="closed"]:has([data-choose="France"]:is(:hover, :focus-visible)) #bubble-France,
-body[data-sidebar="closed"]:has([data-choose="USA"]:is(:hover, :focus-visible)) #bubble-USA {
+/* A bubble shows while the pointer or the Tab key is on its country row */
+body:has([data-choose="Turkey"]:is(:hover, :focus-visible)) #bubble-Turkey,
+body:has([data-choose="UK"]:is(:hover, :focus-visible)) #bubble-UK,
+body:has([data-choose="France"]:is(:hover, :focus-visible)) #bubble-France,
+body:has([data-choose="USA"]:is(:hover, :focus-visible)) #bubble-USA {
   visibility: visible;
   opacity: 1;
 }
+
+/* The bubble on the map: app.js puts it at the pointer (left, top) and says how far the pointer
+   is from its middle (--arrow), so the arrow still points at the pointer near the edge of the window */
+.map-bubble { text-align: center; transform: translate(-50%, calc(-100% - 16px)); transition: opacity var(--hover-time) var(--ease); }
+.map-bubble::before { left: clamp(9px, calc(50% - 5px + var(--arrow, 0px)), calc(100% - 19px)); top: auto; bottom: -5px; }
+/* No room above the pointer: the bubble goes below it, with the arrow on its upper side */
+.map-bubble.below { transform: translate(-50%, 28px); }
+.map-bubble.below::before { top: -5px; bottom: auto; }
+/* It shows on a country of the open Map section, but not over an open panel or while the map is pressed */
+body[data-section="map"][data-panel="closed"].on-country:not(:has(#world-map:active)) #map-bubble { visibility: visible; opacity: 1; }
 
 /* Flags: square pictures cut to a circle */
 .flag { width: 28px; height: 28px; flex: none; border-radius: 50%; object-fit: cover; }
@@ -282,6 +296,15 @@ body[data-panel="closed"] #panel {
 .panel-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 0 20px 12px; }
 .panel-header h2 { font-size: 24px; }
 #panel-close { margin-left: auto; }
+
+/* The selected year as text: right after the name, but without taking space, so nothing moves */
+.panel-title { position: relative; }
+#panel-year-text { position: absolute; left: calc(100% + 8px); bottom: 2px; white-space: nowrap; visibility: hidden; }
+/* Scrolled down in the open panel (data-years is set by app.js): the text replaces the year buttons and the note.
+   They keep their space, and the Tab key skips them. They go at once and fade in when they come back */
+#panel-year, #panel-note { transition: opacity var(--hover-time) var(--ease); }
+body[data-panel="full"][data-years="away"] :is(#panel-year, #panel-note) { visibility: hidden; opacity: 0; transition: none; }
+body[data-panel="full"][data-years="away"] #panel-year-text { visibility: visible; }
 
 /* A row of choices that look like small buttons: radio buttons (label) or normal buttons.
    The chosen one has the light accent colour with dark text */

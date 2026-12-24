@@ -34,3 +34,10 @@ def test_menu_icons_have_no_own_colours():
     for name in shell.SECTIONS[1:]:
         shapes = list(icons.menu_icon(name)._traverse())
         assert shapes and all(getattr(shape, "fill", None) is None for shape in shapes)
+
+
+def test_map_bubble_is_outside_the_sections():
+    """The sections will move later, and a bubble inside them would move along."""
+    layout = app.create_app({"UK": UK}, TR).layout
+    map_section = next(c for c in layout._traverse() if getattr(c, "id", None) == "map")
+    assert "map-bubble" in ids(layout) and "map-bubble" not in ids(map_section)

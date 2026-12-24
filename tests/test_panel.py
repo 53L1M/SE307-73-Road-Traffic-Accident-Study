@@ -111,3 +111,22 @@ def test_parts_stay_empty_until_wanted():
     """The charts of a part are made only when app.js asks for them."""
     assert panel.panel_part(False, "UK", 2025, "Where", DATA, TR) == []
     assert panel.panel_part(True, "UK", 2025, "Where", DATA, TR)
+
+
+def test_selected_year_text():
+    """The short text beside the country name while the year buttons are away."""
+    assert panel.selected_year(2025) == "· 2025"
+    assert panel.selected_year(None) == ""
+
+
+def test_panel_header_has_a_place_for_the_year_text():
+    """app.py writes the selected year into this element."""
+    assert "panel-year-text" in {getattr(c, "id", None) for c in panel.country_panel()._traverse()}
+
+
+def test_map_bubble_names_every_country():
+    """The map bubble holds all four short names; app.js shows the one under the pointer."""
+    bubble = panel.map_bubble()
+    names = {getattr(c, "data-name"): c.children for c in bubble._traverse() if getattr(c, "data-name", None)}
+    assert names == {country: sidebar.short_name(country) for country in config.COUNTRIES}
+    assert "Click to explore" in str(bubble)

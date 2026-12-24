@@ -40,14 +40,15 @@ def _add_panel_callbacks(app, data, turkey):
     # 2. Then fill the header and the summary
     @app.callback(
         Output("panel-name", "children"), Output("panel-flag", "src"),
-        Output("panel-note", "children"), Output("panel-summary", "children"),
+        Output("panel-year-text", "children"), Output("panel-note", "children"),
+        Output("panel-summary", "children"),
         Input("country", "data"), Input("panel-year", "value"),
         prevent_initial_call=True)
     def update_summary(country, year):
-        """The name, flag, note about missing years, and the summary."""
+        """The name, flag, selected year, note about missing years, and the summary."""
         if country not in config.COUNTRIES:
-            return "", "", "", []
-        return (config.DISPLAY_NAMES[country], sidebar.flag_url(country),
+            return "", "", "", "", []
+        return (config.DISPLAY_NAMES[country], sidebar.flag_url(country), panel.selected_year(year),
                 panel.years_note(country, data, turkey), panel.panel_summary(country, year, data, turkey))
 
     # 3. The charts are made when the panel is fully open, one callback for each part.
@@ -76,6 +77,7 @@ def create_app(data, turkey, models=None):
     app.layout = html.Div([
         shell.top_bar(),
         *sidebar.sidebar(sidebar.sidebar_rows(data, turkey)),
+        panel.map_bubble(),
         html.Main([
             shell.section("intro", [
                 html.H1("Road Traffic Accident Study"),

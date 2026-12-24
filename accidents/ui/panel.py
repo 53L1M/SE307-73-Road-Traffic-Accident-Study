@@ -192,6 +192,11 @@ def part_id(tab):
     return f"part-{tab.lower()}"
 
 
+def selected_year(year):
+    """The selected year as a short text beside the country name, for when the year buttons are away."""
+    return f"· {year}" if year else ""
+
+
 def country_panel():
     """The empty panel. app.py fills it when a country is opened; app.js opens, closes and scrolls it."""
     part_buttons = [html.Button(tab, type="button", **{"data-part": part_id(tab)}) for tab in TABS]
@@ -205,7 +210,11 @@ def country_panel():
                     **{"aria-label": "Show more or less"}),
         html.Div(className="panel-header", children=[
             html.Img(id="panel-flag", className="flag", alt="", src=""),
-            html.H2(id="panel-name"),
+            html.Div(className="panel-title", children=[
+                html.H2(id="panel-name"),
+                # Visible only while the year buttons are away
+                html.Span(id="panel-year-text", className="muted small"),
+            ]),
             dcc.RadioItems(id="panel-year", className="choices", options=[], value=None),
             html.Span(id="panel-note", className="muted small"),
             html.Button("✕", id="panel-close", className="icon-button", type="button",
@@ -218,6 +227,18 @@ def country_panel():
             html.Div(parts, id="panel-parts"),
         ]),
     ])
+
+
+def map_bubble():
+    """The speech bubble that follows the pointer on the map.
+
+    It holds all four names; app.js shows the one of the country under the pointer.
+    aria-hidden: screen readers use the "Open ..." buttons of the map instead.
+    """
+    names = [html.Div(short_name(country), className="item", **{"data-name": country})
+             for country in config.COUNTRIES]
+    return html.Div([*names, html.Div("Click to explore", className="muted")],
+                    id="map-bubble", className="bubble map-bubble", **{"aria-hidden": "true"})
 
 
 def map_section(data, turkey):

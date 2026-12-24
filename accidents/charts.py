@@ -35,12 +35,9 @@ MAP_VIEWS = {"UK": (54.7, -3.2, 3.9), "France": (46.6, 2.4, 4.1), "USA": (38.5, 
 # Strongest colour of the density map = number of dots / this value. A bigger value gives a brighter map (chosen by trying)
 DENSITY_DIVISOR = 1000
 
-# World map greys: a project country without data for the year, and all other countries
+# World map greys: a project country without data, and all other countries
 GREY = "#6B7178"
 DARK_GREY = "#2B3036"
-
-# Text shown when the pointer is on a country that needs an explanation
-MAP_NOTES = {"UK": "Great Britain only (STATS19 excludes Northern Ireland)"}
 
 # Up to this many bars, the value is written on each bar; more would overlap
 MAX_LABELLED_BARS = 12
@@ -232,21 +229,22 @@ def turkey_province_chart(turkey):
     return _finish(fig, f"Türkiye: accidents by province, {year}")
 
 
-def _map_trace(codes, names, texts, keys, colour, trace_name=None):
+def _map_trace(codes, keys, colour, hoverinfo, trace_name=None):
     """One group of countries on the world map, all in the same colour."""
     return go.Choropleth(
         locations=codes, z=[1] * len(codes), name=trace_name,
         # Both ends of the colour scale are the same, so every country in the group gets this colour
         colorscale=[[0, colour], [1, colour]], showscale=False,
         marker_line_color=config.THEME["page"], marker_line_width=0.5,
-        hovertext=names, text=texts,
         # The key is sent to the app when the country is clicked; None means "not clickable"
         customdata=np.array([[key] for key in keys], dtype=object),
-        hovertemplate="%{hovertext}<br>%{text}<extra></extra>",
+        # "none": no box from Plotly, because the app has its own bubble, but the app still hears about the pointer.
+        # "skip": the pointer is ignored completely
+        hoverinfo=hoverinfo,
     )
 
 
-def world_map(available, year=None):
+def world_map(available):
     """World map with the countries in 'available' in their own colour and all others in grey."""
     fig = go.Figure()
 
@@ -255,20 +253,14 @@ def world_map(available, year=None):
     # Antarctica (ATA) has no accident data and would take a lot of space
     left_out = project_codes | {"ATA"}
     others = [c for c in pycountry.countries if c.alpha_3 not in left_out]
-    fig.add_trace(_map_trace([c.alpha_3 for c in others], [c.name for c in others],
-                             ["No data"] * len(others), [None] * len(others), DARK_GREY))
-    # Nothing to see there, so no hover text; the app also uses this to know that no country is under the pointer
-    fig.update_traces(hoverinfo="skip", hovertemplate=None)
+    fig.add_trace(_map_trace([c.alpha_3 for c in others], [None] * len(others), DARK_GREY, "skip"))
 
-    # 2. The four project countries: coloured and clickable, or grey with the reason
+    # 2. The four project countries: coloured and clickable, or grey when there is no data
     for country, code in config.COUNTRIES.items():
-        name = config.DISPLAY_NAMES[country]
         if country in available:
-            text = MAP_NOTES.get(country, "Click to explore")
-            trace = _map_trace([code], [name], [text], [country], config.COLOURS[country], country)
+            trace = _map_trace([code], [country], config.COLOURS[country], "none", country)
         else:
-            reason = "No data" if year is None else f"No data for {year}"
-            trace = _map_trace([code], [name], [reason], [None], GREY, country)
+            trace = _map_trace([code], [None], GREY, "skip", country)
         fig.add_trace(trace)
 
     fig.update_geos(projection_type="natural earth", showframe=False, showcoastlines=False, showlakes=False,
@@ -317,14 +309,13 @@ def trend_chart(counts, country, note="", selected=None):
     fig.add_vrect(x0=min(config.COVID_YEARS) - 0.5, x1=max(config.COVID_YEARS) + 0.5,
                   fillcolor="grey", opacity=0.15, line_width=0,
                   layer="below",
-                  # At the bottom there is always free space, because the lines start at zero
-                  annotation_text="COVID-19", annotation_position="bottom left")
+                  annotation_text="COVID-19", annotation_position="top left")
     # dtick=1: one label per year, never '2019.5'
     fig.update_xaxes(title="Year", dtick=1,
                      range=[counts["year"].min() - 0.5, counts["year"].max() + 0.5])
     # Start at zero, so a small change does not look like a big one.
-    # The space above the highest point is for the number of the selected year
-    fig.update_yaxes(title="Accidents", range=[0, counts["count"].max() * 1.35], tickformat=",")
+    # The space above the highest point is for the number of the selected year and the COVID-19 label
+    fig.update_yaxes(title="Accidents", range=[0, counts["count"].max() * 1.7], tickformat=",")
     fig.update_layout(showlegend=False)
     return _finish(fig, title, note)
 

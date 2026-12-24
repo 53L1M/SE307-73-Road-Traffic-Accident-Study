@@ -4,9 +4,12 @@
 //   data-section = intro | map | compare | predict | about
 //   data-panel   = closed | half | full
 //   data-sidebar = closed | open
+//   data-years   = shown | away   (the year buttons of the open panel)
 
 const state = document.body.dataset;
 let hovered = null;             // key of the country under the pointer, e.g. "UK", or null
+let chosen = null;              // key of the country that was chosen in the sidebar and glows, or null
+let pointer = { x: 0, y: 0 };   // where the pointer is now
 let pressedAt = { x: 0, y: 0 }; // where the mouse button went down, to tell a click from a drag
 let zoomGoal = 1;               // the map size that the running zoom movement ends at
 let zoomTimer = null;           // set while a zoom movement is running
@@ -29,6 +32,15 @@ function setPanel(size) {
   if (size === "full") want("show-charts", true);
   else document.getElementById("panel-scroll")?.scrollTo(0, 0);
   if (size === "closed") forgetCharts();
+  showYears();
+}
+
+// The year buttons show at the top of the open panel, until half of the yearly chart is scrolled away.
+function showYears() {
+  const box = document.getElementById("panel-scroll");
+  const card = document.querySelector("#panel-summary .card");
+  const atTop = !box || !card || box.scrollTop <= 0;
+  state.years = atTop || box.scrollTop <= card.offsetTop + card.offsetHeight / 2 ? "shown" : "away";
 }
 
 // Tell Python to make the charts (show-charts) or the accident map (show-map), or to remove them.
@@ -78,10 +90,21 @@ function openCountry(key) {
   document.getElementById("panel").focus({ preventScroll: true });
 }
 
-// A country was chosen in the sidebar: go to the map and make it glow, but do not open its data.
+// A click on a country in the sidebar. The first one goes to the map and makes the country glow;
+// a second one, while it is still chosen, opens its data.
 function chooseCountry(key) {
+  const second = key === chosen;
+  endChoice();
+  if (second) return openCountry(key);
   setSection("map", true);
+  chosen = key;
   markCountry(key, "glow");
+}
+
+// No country is chosen any more, and none glows.
+function endChoice() {
+  chosen = null;
+  markCountry(null, "glow");
 }
 
 // Give one country on the map a CSS class and take it away from the others (key null = from all).
@@ -92,6 +115,19 @@ function markCountry(key, className) {
     group.classList.toggle(className, key !== null && name === key);
     if (name) group.style.setProperty("--glow", `var(--${name.toLowerCase()})`);
   });
+}
+
+// Put the map bubble above the pointer, or below it when there is no room under the top bar.
+function placeMapBubble() {
+  const bubble = document.getElementById("map-bubble");
+  const topBar = document.querySelector(".top-bar").offsetHeight;
+  // 8px is the smallest distance to the edge of the window, 24px the space for the arrow
+  const edge = bubble.offsetWidth / 2 + 8;
+  const x = Math.min(window.innerWidth - edge, Math.max(edge, pointer.x));
+  bubble.classList.toggle("below", pointer.y - bubble.offsetHeight - 24 < topBar);
+  bubble.style.left = `${x}px`;
+  bubble.style.top = `${pointer.y}px`;
+  bubble.style.setProperty("--arrow", `${pointer.x - x}px`);
 }
 
 // Zoom the world map in (factor above 1) or out, between 1 and 8 times its normal size.
@@ -120,6 +156,12 @@ window.dash_clientside.ui = {
     hovered = hoverData?.points?.[0]?.customdata?.[0] ?? null;
     markCountry(hovered, "hovered");
     document.body.classList.toggle("on-country", hovered !== null);
+    if (hovered === null) return;
+    // Show the name of this country in the bubble and hide the other three
+    document.querySelectorAll("#map-bubble [data-name]").forEach((name) => {
+      name.hidden = name.dataset.name !== hovered;
+    });
+    placeMapBubble();
   },
 };
 
@@ -135,8 +177,8 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (find("#sidebar-toggle")) return toggleSidebar();
-  // Any other click ends the glow
-  markCountry(null, "glow");
+  // Any other click ends the choice and its glow
+  endChoice();
 
   if (find("[data-goto]")) setSection(find("[data-goto]").dataset.goto);
   else if (find("[data-open]")) openCountry(find("[data-open]").dataset.open);
@@ -158,9 +200,17 @@ document.addEventListener("mousedown", (event) => {
   pressedAt = { x: event.clientX, y: event.clientY };
 }, true);
 
+// The map bubble follows the pointer.
+document.addEventListener("mousemove", (event) => {
+  pointer = { x: event.clientX, y: event.clientY };
+  if (hovered) placeMapBubble();
+}, true);
+
 // Scrolling inside the panel ("true", because scroll events do not reach the document otherwise).
 document.addEventListener("scroll", (event) => {
-  if (event.target.id === "panel-scroll") markPart();
+  if (event.target.id !== "panel-scroll") return;
+  markPart();
+  showYears();
 }, true);
 
 // Esc closes the panel.

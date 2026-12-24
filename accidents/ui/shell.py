@@ -19,8 +19,9 @@ def _goto_button(target, name, children, class_name):
 def top_bar():
     """The bar at the top: the wordmark, which leads back to the intro, and the four menu buttons."""
     menu = [
-        _goto_button(name, name.capitalize(),
-                     [menu_icon(name), html.Span(name.capitalize(), className="menu-label")], "menu-button")
+        # Icon and label are in one box, so on hover they grow together and stay in the centre
+        _goto_button(name, name.capitalize(), html.Span(className="menu-inside", children=[
+            menu_icon(name), html.Span(name.capitalize(), className="menu-label")]), "menu-button")
         for name in SECTIONS[1:]
     ]
     return html.Header(className="top-bar glass", children=[

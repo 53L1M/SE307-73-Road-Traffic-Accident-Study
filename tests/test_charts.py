@@ -77,11 +77,19 @@ def test_world_map_marks_available_countries():
     assert {key for key in keys if key is not None} == {"UK", "France"}
 
 
-def test_world_map_greys_country_without_year():
-    """The USA has no 2025 data: it cannot be clicked, and its hover text gives the reason."""
-    fig = charts.world_map(["UK", "France", "Turkey"], year=2025)
-    hover = [text for trace in fig.data for text in (trace.text if trace.text is not None else [])]
-    assert "USA" not in map_keys(fig) and "No data for 2025" in hover
+def test_world_map_greys_country_without_data():
+    """A project country without data is grey and carries no key, so it cannot be clicked."""
+    fig = charts.world_map(["UK", "France", "Turkey"])
+    assert "USA" not in map_keys(fig)
+    assert next(trace for trace in fig.data if trace.name == "USA").colorscale[0][1] == charts.GREY
+
+
+def test_world_map_has_no_plotly_hover_box():
+    """The app shows its own bubble, so Plotly draws no box; the four countries must still send hover events."""
+    for trace in charts.world_map(["UK", "France"]).data:
+        assert trace.hovertemplate is None
+        # "none" hides the box but keeps the events; "skip" stops both
+        assert trace.hoverinfo == ("none" if trace.name in ("UK", "France") else "skip")
 
 
 def test_world_map_has_one_trace_per_country():
@@ -112,6 +120,20 @@ def test_trend_chart_marks_covid():
     assert len(fig.data) == 1 and len(fig.layout.shapes) == 1
     assert charts.trend_chart(counts, "USA", note="a sample").layout.title.subtitle.text == "a sample"
     assert "not available" in charts.trend_chart(None, "Turkey").layout.title.text.lower()
+
+
+def test_covid_label_is_at_the_top_left():
+    """The label is in the top left corner of the shaded area, which starts half a year before 2020."""
+    counts = pd.DataFrame({"year": [2019, 2020, 2021, 2022], "count": [10, 6, 8, 9]})
+    label = charts.trend_chart(counts, "UK", selected=2020).layout.annotations[0]
+    assert (label.text, label.x, label.y) == ("COVID-19", 2019.5, 1)
+    assert (label.xanchor, label.yanchor) == ("left", "top")
+
+
+def test_trend_chart_has_room_for_label_and_number():
+    """Above the highest point there is more than half its height free, so number and label do not overlap."""
+    counts = pd.DataFrame({"year": [2019, 2020, 2021, 2022], "count": [100, 80, 90, 95]})
+    assert charts.trend_chart(counts, "France", selected=2020).layout.yaxis.range[1] >= 160
 
 
 def test_trend_chart_highlights_the_selected_year():
